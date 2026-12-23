@@ -10,11 +10,12 @@
         <variable name="bill" type="es.soutullo.blitter.model.vo.bill.Bill" />
     </data>
 
-    <android.support.constraint.ConstraintLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/root_bill_summary"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@android:color/white"
+        android:tag="@string/edge_to_edge_action_bar_content_tag"
         tools:context="es.soutullo.blitter.view.activity.BillSummaryActivity">
 
         <TextView
@@ -110,7 +111,7 @@
             app:layout_constraintTop_toBottomOf="@+id/products_header"
             tools:text="================================" />
 
-        <android.support.v7.widget.RecyclerView
+        <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/bill_summary_lines_list"
             android:layout_width="0dp"
             android:layout_height="0dp"
@@ -222,6 +223,7 @@
             style="@style/Widget.AppCompat.Button.Borderless.Colored"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:tag="@string/edge_to_edge_bottom_controls_tag"
             android:drawableLeft="@drawable/ic_edit_black_24dp"
             android:drawablePadding="@dimen/drawable_button_padding"
             android:drawableStart="@drawable/ic_edit_black_24dp"
@@ -235,6 +237,7 @@
             style="@style/Widget.AppCompat.Button.Borderless.Colored"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:tag="@string/edge_to_edge_bottom_controls_tag"
             android:drawableLeft="@drawable/ic_done_black_24dp"
             android:drawablePadding="@dimen/drawable_button_padding"
             android:drawableStart="@drawable/ic_done_black_24dp"
@@ -243,5 +246,5 @@
             app:layout_constraintEnd_toEndOf="parent"
             android:onClick="onConfirmClicked"/>
 
-    </android.support.constraint.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 </layout>

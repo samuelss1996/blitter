@@ -3,8 +3,8 @@ package es.soutullo.blitter.view.util
 import android.content.Context
 import android.graphics.*
 import android.net.Uri
-import android.support.v4.content.ContextCompat
-import android.support.v4.content.FileProvider
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import es.soutullo.blitter.R
 import es.soutullo.blitter.model.vo.bill.Bill
 import es.soutullo.blitter.model.vo.bill.BillLine
@@ -127,7 +127,7 @@ class BillBitmapGenerator(private val context: Context, private val bill: Bill, 
     /** Draws the products section (products list) */
     private fun drawProducts() {
         this.bill.lines.forEach {
-            this.drawText(this.ellipsizeIfNecessary(it.name.toUpperCase(), MAX_LINE_CHARACTERS), true, this.alignStart())
+            this.drawText(this.ellipsizeIfNecessary(it.name.uppercase(), MAX_LINE_CHARACTERS), true, this.alignStart())
             this.drawText(BlitterUtils.getPriceAsString(it.price), false, this.alignEnd())
         }
     }
@@ -160,7 +160,7 @@ class BillBitmapGenerator(private val context: Context, private val bill: Bill, 
     /** Draws the payment breakdown (how much should each person pay) over the receipt */
     private fun drawBreakdown() {
         this.persons().forEachIndexed { index, it ->
-            val personName = this.ellipsizeIfNecessary(it.name.toUpperCase(), MAX_LINE_CHARACTERS)
+            val personName = this.ellipsizeIfNecessary(it.name.uppercase(), MAX_LINE_CHARACTERS)
             this.drawText(personName, true, this.alignStart(), marginTop = if(this.includeDetails && index > 0) 14f else 0f)
             this.drawText(BlitterUtils.getPriceAsString(it.getPayingAmountWithTip()), false, this.alignEnd())
 

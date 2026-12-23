@@ -4,17 +4,15 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.databinding.DataBindingUtil
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
+import androidx.databinding.DataBindingUtil
 import android.os.Bundle
 import android.os.Handler
 import android.preference.PreferenceManager
-import android.support.v4.app.ActivityCompat
-import android.support.v4.content.ContextCompat
-import android.support.v7.app.AppCompatDelegate
-import android.support.v7.widget.RecyclerView
-import android.support.v7.widget.Toolbar
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.recyclerview.widget.RecyclerView
+import androidx.appcompat.widget.Toolbar
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Menu
@@ -101,8 +99,8 @@ class MainActivity : ChoosingLayoutActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem?): Boolean {
-        when(item?.itemId) {
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when(item.itemId) {
             R.id.action_delete -> this.onDeleteClicked()
             R.id.action_settings -> this.startActivity(Intent(this, SettingsActivity::class.java))
             R.id.action_search -> this.onSearchClicked()
@@ -112,6 +110,8 @@ class MainActivity : ChoosingLayoutActivity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
         when(requestCode) {
             PERMISSIONS_REQUEST_CAMERA -> {
                 if(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
@@ -247,11 +247,7 @@ class MainActivity : ChoosingLayoutActivity() {
         val appBarColorId = if(showSearch) R.color.md_white_1000 else R.color.colorPrimary
         val statusBarColorId = if(showSearch) R.color.md_black_1000 else R.color.colorPrimaryDark
 
-
-        this.supportActionBar?.setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(this,appBarColorId)))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            this.window.statusBarColor = ContextCompat.getColor(this, statusBarColorId)
-        }
+        this.setAppBarColors(appBarColorId, statusBarColorId)
 
         this.prepareSearchEditText(showSearch)
         this.invalidateOptionsMenu()
@@ -286,7 +282,6 @@ class MainActivity : ChoosingLayoutActivity() {
         this.findViewById<CheckBox>(R.id.select_all_checkbox).setOnCheckedChangeListener(this.createCheckAllListener())
         this.findViewById<EditText>(R.id.app_bar_search).addTextChangedListener(this.createSearchTextWatcher())
 
-        this.itemsAdapter.fab = fabSpeedDial.mainFab
         fabSpeedDial.addOnMenuItemClickListener({ miniFab, label, itemId ->
             when(itemId) {
                 R.id.fab_mini_transcribe -> this.onManualTranscriptionClicked()

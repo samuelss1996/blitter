@@ -3,12 +3,16 @@ package es.soutullo.blitter.view.activity
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.support.v4.app.ActivityCompat
-import android.support.v4.app.Fragment
-import android.support.v4.content.ContextCompat
+import androidx.core.app.ActivityCompat
+import androidx.fragment.app.Fragment
+import androidx.core.content.ContextCompat
 import es.soutullo.blitter.R
+import es.soutullo.blitter.view.util.EdgeToEdge
+import es.soutullo.blitter.view.util.EdgeToEdgeMode
+import es.soutullo.blitter.view.util.EdgeToEdgeStatusBarColor
 
 // TODO fix code repetition concerning this and main activities
+@EdgeToEdge(mode = EdgeToEdgeMode.APP_INTRO, statusBarColor = EdgeToEdgeStatusBarColor.CAMERA_INTRO)
 class CameraIntroActivity : ABlitterIntroActivity() {
     override val titleId = R.string.camera_intro_title
     override val descriptionId = R.string.camera_intro_description
@@ -31,7 +35,9 @@ class CameraIntroActivity : ABlitterIntroActivity() {
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
         when(requestCode) {
             MainActivity.PERMISSIONS_REQUEST_CAMERA -> {
                 if(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {

@@ -2,15 +2,23 @@ apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
 android {
-    compileSdkVersion 26
-    buildToolsVersion '27.0.3'
+    namespace "es.soutullo.blitter"
+    compileSdkVersion 36
     defaultConfig {
         applicationId "es.soutullo.blitter"
-        minSdkVersion 16
-        targetSdkVersion 26
-        versionCode 11
-        versionName "2.2.1"
-        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
+        minSdkVersion 23
+        targetSdkVersion 36
+        versionCode 12
+        versionName "2.3.0"
+        multiDexEnabled true
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
     }
     buildTypes {
         release {
@@ -18,8 +26,8 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
-    dataBinding {
-        enabled = true
+    buildFeatures {
+        dataBinding true
     }
     applicationVariants.all { variant ->
         variant.resValue "string", "app_version_name", variant.versionName
@@ -27,28 +35,26 @@ android {
 }
 
 dependencies {
-    implementation 'com.google.firebase:firebase-ads:11.8.0'
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    androidTestImplementation('com.android.support.test.espresso:espresso-core:2.2.2', {
-        exclude group: 'com.android.support', module: 'support-annotations'
-    })
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation "org.jetbrains.kotlin:kotlin-reflect:$kotlin_version"
-    kapt "com.android.databinding:compiler:$android_plugin_version"
 
-    implementation 'com.android.support:appcompat-v7:26.1.0'
-    implementation 'com.android.support.constraint:constraint-layout:1.0.2'
-    implementation 'com.android.support:design:26.1.0'
-    implementation 'com.google.android.gms:play-services-vision:11.8.0'
-    implementation 'com.google.android.gms:play-services-ads:11.8.0'
-    implementation 'com.android.support:preference-v7:26.1.0'
+    implementation 'androidx.core:core:1.18.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'com.google.android.gms:play-services-vision:17.0.2'
+    implementation 'com.google.android.gms:play-services-ads:24.9.0'
+    implementation 'com.android.billingclient:billing:9.0.0'
+    implementation 'androidx.preference:preference:1.2.1'
     implementation 'com.github.sevar83:indeterminate-checkbox:1.0.5@aar'
-    implementation 'com.github.apl-devs:appintro:v4.2.2'
+    implementation 'com.github.AppIntro:AppIntro:6.3.1'
     implementation 'com.github.kobakei:MaterialFabSpeedDial:1.1.5'
-    implementation 'com.xw.repo:bubbleseekbar:3.16-lite'
-    implementation 'com.amulyakhare:com.amulyakhare.textdrawable:1.0.1'
-    implementation 'com.pavelsikun:material-seekbar-preference:2.3.0+'
-    implementation 'com.bignerdranch.android:recyclerview-multiselect:0.2'
+    implementation('com.github.woxingxiao:BubbleSeekBar:3.20') {
+        exclude group: 'com.android.support'
+    }
     testImplementation 'junit:junit:4.12'
 }
 
@@ -58,5 +64,4 @@ repositories {
     mavenCentral()
 }
 
-apply plugin: 'kotlin-android-extensions'
 apply plugin: 'com.google.gms.google-services'
