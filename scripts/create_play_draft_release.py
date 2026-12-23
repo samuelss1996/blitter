@@ -26,11 +26,15 @@ ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 BASE_URL = "https://androidpublisher.googleapis.com/androidpublisher/v3"
 UPLOAD_BASE_URL = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3"
 DEFAULT_PACKAGE_NAME = "es.soutullo.blitter"
-DEFAULT_KEYSTORE = "keystore.jks"
-DEFAULT_KEY_ALIAS = "key0"
+# The upload keystore lives outside the repository and must never be committed.
+DEFAULT_KEYSTORE = os.environ.get(
+    "BLITTER_KEYSTORE",
+    str(Path.home() / ".keystores/blitter/upload-keystore.jks"),
+)
+DEFAULT_KEY_ALIAS = "upload"
 DEFAULT_VERSION_NAME = "2.3.0"
 DEFAULT_RELEASE_NAME = "2.3.0"
-EXPECTED_CERT_SHA256 = "B66A53B68068E46D531A338EB3EBB12B82D3BE9518F026BA177180C14CD099BD"
+EXPECTED_CERT_SHA256 = "B904BE45C5DA41CD0BD1F7349B070A8D62D67F4174D46C01D3B4ED48CD450E0A"
 BUILD_TOOLS_CANDIDATES = (
     Path(os.environ.get("ANDROID_HOME", "")) / "build-tools",
     Path(os.environ.get("ANDROID_SDK_ROOT", "")) / "build-tools",
@@ -113,7 +117,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--keystore",
         default=DEFAULT_KEYSTORE,
-        help=f"Release keystore path. Defaults to {DEFAULT_KEYSTORE}.",
+        help=f"Upload keystore path (or set BLITTER_KEYSTORE). Defaults to {DEFAULT_KEYSTORE}.",
     )
     parser.add_argument(
         "--key-alias",
@@ -154,7 +158,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--expected-cert-sha256",
         default=EXPECTED_CERT_SHA256,
-        help="Expected signer certificate SHA-256 without colons.",
+        help="Expected upload certificate SHA-256 without colons.",
     )
     parser.add_argument(
         "--release-notes",
