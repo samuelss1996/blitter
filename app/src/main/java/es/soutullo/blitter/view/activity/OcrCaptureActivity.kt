@@ -3,12 +3,12 @@ package es.soutullo.blitter.view.activity
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.IntentFilter
-import android.databinding.BindingAdapter
-import android.databinding.DataBindingUtil
+import androidx.databinding.BindingAdapter
+import androidx.databinding.DataBindingUtil
 import android.graphics.drawable.Drawable
 import android.hardware.Camera
 import android.os.Bundle
-import android.support.v7.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatActivity
 import android.view.View
 import android.view.animation.AnimationUtils
 import android.widget.ImageButton
@@ -25,8 +25,11 @@ import es.soutullo.blitter.view.component.CameraSource
 import es.soutullo.blitter.view.component.CameraSourcePreview
 import es.soutullo.blitter.view.component.GraphicOverlay
 import es.soutullo.blitter.view.component.OcrGraphic
+import es.soutullo.blitter.view.util.EdgeToEdge
+import es.soutullo.blitter.view.util.EdgeToEdgeMode
 
 /** The activity where the receipt is scanned using the camera */
+@EdgeToEdge(mode = EdgeToEdgeMode.NONE)
 class OcrCaptureActivity : AppCompatActivity() {
     private lateinit var cameraSourcePreview: CameraSourcePreview
     private lateinit var graphicOverlay: GraphicOverlay<OcrGraphic>
@@ -116,7 +119,7 @@ class OcrCaptureActivity : AppCompatActivity() {
         val code = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this.applicationContext)
 
         if(code != ConnectionResult.SUCCESS) {
-            GoogleApiAvailability.getInstance().getErrorDialog(this, code, 0).show()
+            GoogleApiAvailability.getInstance().getErrorDialog(this, code, 0)?.show()
         }
 
         this.cameraSource?.let {
@@ -155,7 +158,7 @@ class OcrCaptureActivity : AppCompatActivity() {
     }
 
     companion object {
-        @JvmStatic @BindingAdapter("app:srcCompat")
+        @JvmStatic @BindingAdapter("srcCompat")
         fun setImageDrawable(imageButton: ImageButton, drawable: Drawable) {
             imageButton.setImageDrawable(drawable)
         }

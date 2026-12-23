@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<android.support.constraint.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:tag="@string/edge_to_edge_action_bar_content_tag"
     tools:context="es.soutullo.blitter.view.activity.ManualTranscriptionActivity"
     tools:layout_editor_absoluteY="81dp"
     tools:layout_editor_absoluteX="0dp"
     android:id="@+id/activity_manual_transcription">
 
-    <android.support.v7.widget.RecyclerView
+    <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/manual_products_list"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -28,6 +29,7 @@
         android:id="@+id/product_field"
         android:layout_width="0dp"
         android:layout_height="40dp"
+        android:tag="@string/edge_to_edge_bottom_controls_tag"
         android:layout_marginBottom="8dp"
         android:layout_marginLeft="8dp"
         android:layout_marginStart="8dp"
@@ -62,7 +64,7 @@
         android:layout_marginStart="8dp"
         android:imeOptions="actionDone"/>
 
-    <android.support.design.widget.FloatingActionButton
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:layout_width="0dp"
         android:layout_height="28dp"
         app:elevation="0dp"
@@ -76,4 +78,4 @@
         android:scaleType="center"
         android:onClick="onAddProductButtonClicked"/>
 
-</android.support.constraint.ConstraintLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

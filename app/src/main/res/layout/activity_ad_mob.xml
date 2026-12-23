@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<android.support.constraint.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:tag="@string/edge_to_edge_action_bar_content_tag"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     tools:context="es.soutullo.blitter.view.activity.AdMobActivity">
 
@@ -23,8 +24,8 @@
     <com.google.android.gms.ads.AdView
         xmlns:ads="http://schemas.android.com/apk/res-auto"
         android:id="@+id/adView"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
         android:layout_centerHorizontal="true"
         android:layout_marginTop="32dp"
@@ -33,12 +34,11 @@
         ads:adSize="MEDIUM_RECTANGLE"
         ads:adUnitId="@string/ad_mob_app_id_layouts"
         ads:layout_constraintLeft_toLeftOf="parent"
-        ads:layout_constraintDimensionRatio="1"
         ads:layout_constraintRight_toRightOf="parent"
         ads:layout_constraintTop_toBottomOf="@id/advertisement_message"
         ads:layout_constraintBottom_toTopOf="@id/ad_mob_remove_ads_button"/>
 
-    <android.support.v7.widget.AppCompatButton
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/ad_mob_remove_ads_button"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -48,14 +48,13 @@
         style="@style/Widget.AppCompat.Button.Borderless.Colored"
         android:text="@string/button_remove_ads"
         android:textColor="@color/colorPrimary"
-        android:visibility="invisible"
-        android:enabled="false"
         android:onClick="onRemoveAdsClicked"/>
 
-    <android.support.v7.widget.AppCompatButton
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/ad_mob_continue_button"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:tag="@string/edge_to_edge_bottom_controls_tag"
         android:text="@string/button_text_wait"
         style="@style/Base.Widget.AppCompat.Button.Colored"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -68,4 +67,4 @@
         android:enabled="false"
         android:onClick="onContinueClicked"/>
 
-</android.support.constraint.ConstraintLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

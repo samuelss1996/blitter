@@ -1,34 +1,47 @@
 package es.soutullo.blitter.view.activity
 
 import android.content.Intent
-import android.support.v7.app.AppCompatActivity
 import android.os.Bundle
 import android.os.Handler
-import android.preference.PreferenceManager
-import android.support.v7.widget.AppCompatButton
-import android.text.format.DateFormat
+import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.MobileAds
 import es.soutullo.blitter.R
-import es.soutullo.blitter.model.billing.IabHelper
-import es.soutullo.blitter.model.billing.IabResult
-import es.soutullo.blitter.model.billing.Purchase
+import es.soutullo.blitter.model.billing.AdsRemovalStore
+import es.soutullo.blitter.model.billing.BillingProductKind
+import es.soutullo.blitter.model.billing.RemoveAdsBillingError
+import es.soutullo.blitter.model.billing.RemoveAdsBillingManager
+import es.soutullo.blitter.model.billing.RemoveAdsProductCatalog
+import es.soutullo.blitter.model.billing.RemoveAdsProductOption
 import es.soutullo.blitter.model.vo.bill.Bill
-import java.util.*
+import es.soutullo.blitter.view.component.RemoveAdsOptionsDialog
+import es.soutullo.blitter.view.util.messageResId
 
 class AdMobActivity : AppCompatActivity() {
     companion object {
+        private const val TAG = "AdMobActivity"
         private const val SECONDS_TO_WAIT = 5
-        private const val AD_MOB_APP_ID = "ca-app-pub-7211217453116351~6569738789"
-        private const val PURCHASE_RETURN_CODE_ID = 10
     }
 
     private lateinit var bill: Bill
-    private lateinit var billingHelper: IabHelper
+    private lateinit var billingManager: RemoveAdsBillingManager
+    private val handler = Handler(Looper.getMainLooper())
     private var remainingSeconds = SECONDS_TO_WAIT
+    private var adView: AdView? = null
+    private var billingReady = false
+    private var billingError = RemoveAdsBillingError.SERVICE_DISCONNECTED
+    private var purchaseInProgress = false
+    private var availableRemoveAdsOptions = listOf<RemoveAdsProductOption>()
+    private var removeAdsOptionsDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,29 +68,67 @@ class AdMobActivity : AppCompatActivity() {
     }
 
     fun onRemoveAdsClicked(view: View) {
-        if (!this.billingHelper.asyncInProgress) {
-            this.billingHelper.launchPurchaseFlow(this, this.getString(R.string.sku_remove_ads), PURCHASE_RETURN_CODE_ID,
-                    { result, purchase -> this.onPurchaseFinished(result, purchase) }, "")
+        if (!this.billingReady) {
+            this.billingManager.start()
+            this.showBillingUnavailableToast()
+            return
         }
+
+        this.showRemoveAdsOptionsDialog()
+    }
+
+    private fun onRemoveAdsOptionSelected(option: RemoveAdsProductOption) {
+        this.purchaseInProgress = true
+        this.setRemoveAdsButtonEnabled(false)
+        this.billingManager.launchPurchase(this, option.productId)
     }
 
     private fun loadAds() {
-        MobileAds.initialize(this, AD_MOB_APP_ID)
+        MobileAds.initialize(this)
         val adRequest = AdRequest.Builder().build()
-        val adView = this.findViewById<AdView>(R.id.adView)
 
-        adView.loadAd(adRequest)
+        this.adView = this.findViewById<AdView>(R.id.adView).also { adView ->
+            adView.adListener = object : AdListener() {
+                override fun onAdLoaded() {
+                    adView.visibility = View.VISIBLE
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    Log.w(TAG, "Ad failed to load: $error")
+                    adView.visibility = View.INVISIBLE
+                }
+            }
+            adView.loadAd(adRequest)
+        }
     }
 
-    private fun onPurchaseFinished(result: IabResult, purchase: Purchase?) {
-        if(result.isSuccess && purchase != null && purchase.sku == this.getString(R.string.sku_remove_ads)) {
-            Toast.makeText(this, this.getString(R.string.toast_purchase_successful), Toast.LENGTH_SHORT).show()
-            PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(this.getString(R.string.preference_key_ads_removed), true).apply()
+    private fun onPurchaseFinished(showToast: Boolean) {
+        this.purchaseInProgress = false
 
-            this.onContinueClicked(null)
-        } else {
-            Toast.makeText(this, this.getString(R.string.toast_purchase_error), Toast.LENGTH_SHORT).show()
+        if (showToast) {
+            Toast.makeText(this, this.getString(R.string.toast_purchase_successful), Toast.LENGTH_SHORT).show()
         }
+
+        AdsRemovalStore.markAdsRemoved(this)
+        this.onContinueClicked(null)
+    }
+
+    private fun onPurchaseFailed(error: RemoveAdsBillingError) {
+        if (!this.purchaseInProgress) {
+            return
+        }
+
+        this.restoreRemoveAdsButton()
+        Toast.makeText(this, this.getString(error.messageResId()), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun onPurchaseCancelled() {
+        this.restoreRemoveAdsButton()
+    }
+
+    private fun restoreRemoveAdsButton() {
+        this.purchaseInProgress = false
+        this.setRemoveAdsButtonEnabled(true)
     }
 
     private fun waitSeconds() {
@@ -90,31 +141,98 @@ class AdMobActivity : AppCompatActivity() {
             button.text = this.resources.getQuantityString(R.plurals.button_text_wait_seconds, this.remainingSeconds, this.remainingSeconds)
             this.remainingSeconds--
 
-            Handler().postDelayed({ this.waitSeconds() }, 1000)
+            this.handler.postDelayed({ this.waitSeconds() }, 1000)
         }
     }
 
     private fun prepareBilling() {
-        this.billingHelper = IabHelper(this, this.getString(R.string.billing_public_key))
+        this.billingManager = RemoveAdsBillingManager(
+                context = this,
+                removeAdsProductIds = RemoveAdsProductCatalog.removeAdsProductIds,
+                listener = object : RemoveAdsBillingManager.Listener {
+                    override fun onBillingReady(options: List<RemoveAdsProductOption>) {
+                        this@AdMobActivity.billingReady = true
+                        this@AdMobActivity.availableRemoveAdsOptions = options
+                        this@AdMobActivity.setRemoveAdsButtonEnabled(!this@AdMobActivity.purchaseInProgress)
+                    }
 
-        this.billingHelper.startSetup { result ->
-            if(result.isSuccess) {
-                val removeAdsButton = this.findViewById<AppCompatButton>(R.id.ad_mob_remove_ads_button)
+                    override fun onBillingUnavailable(error: RemoveAdsBillingError) {
+                        this@AdMobActivity.billingReady = false
+                        this@AdMobActivity.billingError = error
+                        this@AdMobActivity.availableRemoveAdsOptions = listOf()
+                    }
 
-                removeAdsButton.isEnabled = true
-                removeAdsButton.visibility = View.VISIBLE
-            }
+                    override fun onPurchaseCompleted(kind: BillingProductKind) {
+                        if (kind == BillingProductKind.REMOVE_ADS) {
+                            this@AdMobActivity.onPurchaseFinished(showToast = true)
+                        }
+                    }
+
+                    override fun onPurchaseRestored() {
+                        this@AdMobActivity.onPurchaseFinished(showToast = false)
+                    }
+
+                    override fun onPurchaseFailed(error: RemoveAdsBillingError) {
+                        this@AdMobActivity.onPurchaseFailed(error)
+                    }
+
+                    override fun onPurchaseCancelled() {
+                        this@AdMobActivity.onPurchaseCancelled()
+                    }
+                }
+        )
+
+        this.billingManager.start()
+    }
+
+    private fun showRemoveAdsOptionsDialog() {
+        if (this.availableRemoveAdsOptions.isEmpty()) {
+            this.billingManager.start()
+            this.showBillingUnavailableToast()
+            return
+        }
+
+        this.removeAdsOptionsDialog = RemoveAdsOptionsDialog.show(
+                context = this,
+                options = this.availableRemoveAdsOptions,
+                titleResId = R.string.remove_ads_options_title,
+                messageResId = R.string.remove_ads_options_message,
+                onOptionSelected = this::onRemoveAdsOptionSelected,
+                onDismissed = { this.removeAdsOptionsDialog = null }
+        )
+    }
+
+    private fun showBillingUnavailableToast() {
+        Toast.makeText(this, this.getString(this.billingError.messageResId()), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setRemoveAdsButtonEnabled(enabled: Boolean) {
+        this.findViewById<AppCompatButton>(R.id.ad_mob_remove_ads_button).isEnabled = enabled
+    }
+
+    override fun onResume() {
+        super.onResume()
+        this.adView?.resume()
+
+        if (::billingManager.isInitialized && !this.purchaseInProgress) {
+            this.billingManager.refreshPurchases()
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (this.billingHelper.handleActivityResult(requestCode, resultCode, data)) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
+    override fun onPause() {
+        this.adView?.pause()
+        super.onPause()
     }
 
     override fun onDestroy() {
+        this.handler.removeCallbacksAndMessages(null)
+        this.removeAdsOptionsDialog?.dismiss()
+        this.adView?.destroy()
+
+        if (::billingManager.isInitialized) {
+            this.billingManager.destroy()
+        }
+
         super.onDestroy()
-        this.billingHelper.dispose()
     }
 }
