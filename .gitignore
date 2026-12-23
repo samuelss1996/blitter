@@ -1,20 +1,21 @@
 *.iml
 .gradle
 /local.properties
-/.idea/workspace.xml
-/.idea/libraries
+/.idea/*
+!/.idea/codeStyles/
+!/.idea/dictionaries/
+!/.idea/inspectionProfiles/
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .secrets/
-__pycache__/
-
-.venv-play-api/
 .kotlin/
 
 *.jks
 *.keystore
+*.apk
+*.aab
 *service-account*.json
 *credentials*.json
 
