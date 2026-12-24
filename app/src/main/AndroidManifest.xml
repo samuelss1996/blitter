@@ -22,7 +22,7 @@
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_descriptor"
         android:icon="@mipmap/ic_launcher"
-        android:label="Blitter"
+        android:label="${label}"
         android:localeConfig="@xml/locales"
         android:supportsRtl="false"
         android:theme="@style/Blitter">
