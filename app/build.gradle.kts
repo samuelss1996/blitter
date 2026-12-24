@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 13
         versionName = "3.0.0"
+        manifestPlaceholders["label"] = "Blitter"
     }
     androidResources { localeFilters += listOf("en", "es", "gl", "pt") }
     buildFeatures { buildConfig = true }
@@ -27,9 +28,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
-        // Same optimised code as release, signed with the debug key to be able to install it.
+        // Same optimised code as release, to try it on a phone without removing the one from Google Play.
         create("optimized") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["label"] = "Blitter test"
             buildConfigField("String", "AD_UNIT", testAd)
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
