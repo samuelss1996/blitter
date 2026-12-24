@@ -77,6 +77,14 @@ class ReceiptTest {
     }
 
     @Test
+    fun zerosThatAreLetters() {
+        val r = read("BAR 0 PEIRAO", "B0cadillo | 4,00", "CAFE D0BLE | 1,50", "Coca Cola 0 | 2,00", "Tax 8. 25% | 0,00", "T0TAL | 7,50")
+        assertEquals("BAR O PEIRAO", r.name)
+        assertEquals(listOf("Bocadillo", "CAFE DOBLE", "Coca Cola 0"), r.items.map { it.name })
+        assertTrue(r.balanced)
+    }
+
+    @Test
     fun tilted() = listOf(-0.08f, -0.03f, 0.04f, 0.09f).forEach { tilt ->
         assertTrue(read("Uno | 1,00", "Dos | 2,00", "Tres | 3,00", "Cuatro | 4,00", "Total | 10,00", tilt = tilt).balanced, "$tilt")
     }

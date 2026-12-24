@@ -50,6 +50,8 @@
     <string name="no_total_help">Se a nota continua, tire outra foto do que falta.</string>
     <string name="another_photo">Outra foto</string>
     <string name="it_is_complete">Está completa</string>
+    <string name="not_read_title">Não consegui ler</string>
+    <string name="not_read_help">O Google Play talvez ainda esteja baixando o leitor de texto. Tente daqui a pouco.</string>
     <string name="no_products_title">Não encontro produtos</string>
     <string name="no_products_help">Tente mais perto, com luz e sem dobras.</string>
     <string name="repeat_photo">Repetir a foto</string>

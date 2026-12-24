@@ -94,7 +94,7 @@ private fun draw(rows: List<Row>, measurer: TextMeasurer, letters: Letters): Ima
                 put(text(row.shares, letters.printed(12.5f, Light.faded), inner), margin, y)
                 pair(row.name, style, row.amount, style, 30f * 3); y += 4
             }
-            is Row.Total -> pair(row.name, letters.printed(18f, Light.ink, true), row.amount, letters.printed(25f, Light.ink, true))
+            is Row.Total -> { y += 21; pair(row.name, letters.printed(18f, Light.ink, true), row.amount, letters.printed(25f, Light.ink, true)) }
             is Row.Space -> y += row.height * 3
             Row.Dashes -> { y += 27; scope?.dashes(Light.ink, y, 4.5f, margin, width - margin); y += 27 }
         }

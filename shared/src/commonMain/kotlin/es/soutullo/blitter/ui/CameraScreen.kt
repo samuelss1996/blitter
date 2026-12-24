@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
@@ -67,48 +70,64 @@ fun CameraScreen(app: App, platform: Platform) {
     }
 
     if (!permission.granted) NoPermission(app, permission.ask, gallery)
-    else Column(Modifier.fillMaxSize().background(Color(0xFF111111)), horizontalAlignment = Alignment.CenterHorizontally) {
+    else {
+        platform.WhiteStatusBar()
         var torch by remember { mutableStateOf(false) }
         var shots by remember { mutableIntStateOf(0) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            platform.camera.Preview(
-                Modifier.fillMaxSize(), torch, shots,
-                found = { page -> !reading && !caught && result == null && app.found(page).also { if (it) caught = true } }, onPhoto = onPhoto,
-            )
-            Box(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 26.dp, vertical = 66.dp)
-                    .framed(if (caught) Color(0xFF6F95FF) else Color.White, if (caught) 5.dp else 3.5.dp),
-            )
-            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(8.dp), Arrangement.SpaceBetween) {
-                RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() }
-                RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch }
-            }
-            val help = when {
-                caught -> Res.string.got_it
-                reading -> Res.string.reading
-                rest -> Res.string.photo_rest_tip
-                else -> Res.string.photo_tip
-            }
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 18.dp).background(if (caught) Color.White else Color(0xBB000000), Soft)
-                    .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                if (caught) Written(stringResource(help), size = 25f, color = Color(0xFF1B46C9))
-                else Say(stringResource(help), size = 14f, color = Color.White, weight = FontWeight.Medium, align = TextAlign.Center)
+        val low = isLow()
+        val preview = @Composable { size: Modifier ->
+            Box(size) {
+                platform.camera.Preview(
+                    Modifier.fillMaxSize(), torch, shots,
+                    found = { page -> !reading && !caught && result == null && app.found(page).also { if (it) caught = true } }, onPhoto = onPhoto,
+                )
+                Box(
+                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = if (low) 72.dp else 26.dp, vertical = if (low) 14.dp else 66.dp)
+                        .framed(if (caught) Color(0xFF6F95FF) else Color.White, if (caught) 5.dp else 3.5.dp),
+                )
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(8.dp), Arrangement.SpaceBetween) {
+                    RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() }
+                    RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch }
+                }
+                val help = when {
+                    caught -> Res.string.got_it
+                    reading -> Res.string.reading
+                    rest -> Res.string.photo_rest_tip
+                    else -> Res.string.photo_tip
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 18.dp).background(if (caught) Color.White else Color(0xBB000000), Soft)
+                        .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    if (caught) Written(stringResource(help), size = 25f, color = Color(0xFF1B46C9))
+                    else Say(stringResource(help), size = 14f, color = Color.White, weight = FontWeight.Medium, align = TextAlign.Center)
+                }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(colors.paper).windowInsetsPadding(WindowInsets.navigationBars).widthIn(max = 520.dp)
-                .padding(start = 26.dp, end = 26.dp, top = 14.dp, bottom = 16.dp),
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
-        ) {
-            LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery)
+        val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }
+        val writeByHand = @Composable { LabelledIcon(Icon.PENCIL, stringResource(Res.string.by_hand)) { app.byHand() } }
+        val shutter = @Composable {
             val label = stringResource(Res.string.shoot)
             Box(
                 Modifier.tap(label, enabled = !reading && !caught) { reading = true; shots++ }.semantics { contentDescription = label }
                     .size(72.dp).border(3.5.dp, colors.pen, CircleShape).padding(8.dp).background(colors.pen, CircleShape),
             )
-            LabelledIcon(Icon.PENCIL, stringResource(Res.string.by_hand)) { app.byHand() }
+        }
+        if (low) Row(Modifier.fillMaxSize().background(Color(0xFF111111))) {
+            preview(Modifier.weight(1f).fillMaxHeight())
+            Column(
+                Modifier.fillMaxHeight().background(colors.paper).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(horizontal = 14.dp, vertical = 18.dp),
+                Arrangement.SpaceBetween, Alignment.CenterHorizontally,
+            ) { pickFromGallery(); shutter(); writeByHand() }
+        }
+        else Column(Modifier.fillMaxSize().background(Color(0xFF111111))) {
+            preview(Modifier.weight(1f).fillMaxWidth())
+            Box(Modifier.fillMaxWidth().background(colors.paper), Alignment.Center) {
+                Row(
+                    Modifier.windowInsetsPadding(WindowInsets.navigationBars).widthIn(max = 520.dp).fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 14.dp, bottom = 16.dp),
+                    Arrangement.SpaceBetween, Alignment.CenterVertically,
+                ) { pickFromGallery(); shutter(); writeByHand() }
+            }
         }
     }
 
@@ -119,8 +138,8 @@ fun CameraScreen(app: App, platform: Platform) {
                 MainButton(stringResource(Res.string.another_photo)) { app.photoOfTheRest() }
                 Link(stringResource(Res.string.it_is_complete), Modifier.fillMaxWidth(), align = Alignment.Center) { app.photoIsComplete() }
             }
-            Overlay.NoProducts -> Sheet(stringResource(Res.string.no_products_title), { app.back() }) {
-                Say(stringResource(Res.string.no_products_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+            Overlay.NoProducts, Overlay.NotRead -> Sheet(stringResource(if (s.overlay == Overlay.NotRead) Res.string.not_read_title else Res.string.no_products_title), { app.back() }) {
+                Say(stringResource(if (s.overlay == Overlay.NotRead) Res.string.not_read_help else Res.string.no_products_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
                 MainButton(stringResource(Res.string.repeat_photo)) { app.back() }
                 OtherWays(app) { app.back(); gallery() }
             }

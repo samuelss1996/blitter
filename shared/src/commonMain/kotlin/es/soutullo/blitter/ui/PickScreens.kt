@@ -77,8 +77,12 @@ fun PickScreen(app: App) {
                 item { QuickLine(app, bill, person.id) }
                 items(bill.lines, key = { it.id }) { PickLine(app, bill, it, person.id) }
                 item {
-                    Row(Modifier.padding(top = 8.dp, bottom = 16.dp).padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 10.dp)) {
-                        Printed(stringResource(Res.string.total), Modifier.weight(1f)); Printed(app.money.text(bill.productsTotal), bold = true)
+                    Column(
+                        Modifier.padding(top = 8.dp, bottom = 16.dp).padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 10.dp),
+                        Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (c in bill.charges) Row { Printed(c.name, Modifier.weight(1f), color = colors.faded); Printed(app.money.text(c.amount), color = colors.faded) }
+                        Row { Printed(stringResource(Res.string.total), Modifier.weight(1f)); Printed(app.money.text(bill.total), bold = true) }
                     }
                 }
             }

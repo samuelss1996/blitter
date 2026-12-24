@@ -71,7 +71,7 @@ fun NamesScreen(app: App) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
             NameList(bill.people, bill.nextId) { place, id, person, modifier ->
                 NameLine(
-                    app, place, person, first = place == bill.people.size, id = id, current = current == id, modifier = modifier,
+                    app, place, person, first = place == bill.people.size, id = id, current = id != null && current == id, modifier = modifier,
                     onFocus = { on -> if (on) current = id else if (current == id) current = null },
                     onNext = { if (person?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(bill.people.getOrNull(place + 1)?.let { Focus.Name(it.id) } ?: Focus.NextPerson) },
                 )

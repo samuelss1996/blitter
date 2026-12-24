@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -102,7 +102,11 @@ fun Modifier.dashedLine(color: Color, top: Boolean = false, width: Dp = 1.5.dp) 
 
 fun DrawScope.dashes(color: Color, y: Float, width: Float, from: Float = 0f, to: Float = size.width) {
     val dash = width * 3
-    drawLine(color, Offset(from, y), Offset(to, y), width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.8f)))
+    // One by one: before Android 9, path effects are ignored in lines.
+    val points = mutableListOf<Offset>()
+    var x = from
+    while (x < to) { points += Offset(x, y); points += Offset((x + dash).coerceAtMost(to), y); x += dash * 1.8f }
+    drawPoints(points, PointMode.Lines, color, width)
 }
 
 fun Modifier.solidLine(color: Color, width: Dp = 1.5.dp) = drawBehind {

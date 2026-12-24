@@ -12,7 +12,11 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -115,6 +119,9 @@ class AndroidPlatform(private val context: Context, override val version: String
 
     @Composable override fun Ad(modifier: Modifier) = AdBox(adUnit, modifier)
     @Composable override fun OnBack(enabled: Boolean, action: () -> Unit) = BackHandler(enabled, action)
+    var whiteStatusBar by mutableStateOf(false)
+        private set
+    @Composable override fun WhiteStatusBar() = DisposableEffect(Unit) { whiteStatusBar = true; onDispose { whiteStatusBar = false } }
     @Composable override fun reducedMotion(): Boolean {
         val resolver = LocalContext.current.contentResolver
         return remember { Global.getFloat(resolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }

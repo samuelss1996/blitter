@@ -27,6 +27,8 @@ sealed interface Screen {
 sealed interface Overlay {
     data object NoTotal : Overlay
     data object NoProducts : Overlay
+    /** The text reader is not ready or the photo cannot be opened. */
+    data object NotRead : Overlay
     data class Photo(val index: Int = 0) : Overlay
     data class WhoTook(val line: Int) : Overlay
     data object Tip : Overlay

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Density
@@ -29,7 +30,8 @@ fun BlitterUi(app: App, platform: Platform) {
     BlitterTheme(app.state.settings.theme, platform.reducedMotion()) {
         // Beyond this size amounts and names do not fit in the same line.
         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.35f))) {
-            Box(Modifier.fillMaxSize().background(colors.paper)) {
+            // Before Android 9, whatever loses the focus gives it to the first thing that wants it. Without this, a text field.
+            Box(Modifier.fillMaxSize().focusTarget().background(colors.paper)) {
                 platform.OnBack(app.canGoBack) { app.back() }
                 val focus = LocalFocusManager.current
                 LaunchedEffect(app.state.screen::class) { if (app.state.focus == null) focus.clearFocus() }

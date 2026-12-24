@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +87,7 @@ fun ReviewScreen(app: App, platform: Platform) {
     val bill = s.bill ?: return
     val money = app.money
     val photos = photosOf(platform, bill)
-    if (s.overlay is Overlay.Photo && photos.isNotEmpty()) return PhotoScreen(app, bill, photos)
+    if (s.overlay is Overlay.Photo && photos.isNotEmpty()) return PhotoScreen(app, platform, bill, photos)
 
     val focus = LocalFocusManager.current
     // Row with the cursor. Zero is the total or the name, null is none.
@@ -201,9 +202,10 @@ private fun EntryRow(
                 onAction = nextOnName, wanted = wanted == Focus.Name(id), onWanted = app::focused, onFocus = onFocus,
             )
             val amountStyle = (if (amountByHand) written else printed).copy(textAlign = TextAlign.End)
+            val amountWidth = with(LocalDensity.current) { measurer.measure(amount, amountStyle, maxLines = 1).size.width.toDp() } + 10.dp
             Field(
                 amount, onAmount, amountStyle, stringResource(Res.string.price),
-                Modifier.width(96.dp).height(44.dp).then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat(), true) else Modifier),
+                Modifier.width(amountWidth.coerceIn(96.dp, 190.dp)).height(44.dp).then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat(), true) else Modifier),
                 editing = editing, hint = if (!ghost || current || alone) app.money.text(0) else "", hintStyle = letters.written(24f, colors.hint).copy(textAlign = TextAlign.End),
                 onAction = nextOnAmount, wanted = wanted == Focus.Amount(id), onWanted = app::focused, onFocus = onFocus,
             )
@@ -253,6 +255,8 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
         short > 0 -> stringResource(Res.string.amount_short, money.text(short))
         else -> stringResource(Res.string.amount_over, money.text(-short))
     }
+    val circle = remember { Animatable(if (screen.fresh) 0f else 1f) }
+    LaunchedEffect(bill.balanced) { if (bill.balanced && circle.value < 1f) { delay(500); circle.animateTo(1f, tween(450)) } }
     var editingTotal by remember { mutableStateOf(false) }
     val right = read == null || bill.balanced
     Footer(app) {
@@ -275,8 +279,6 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
             }
             return@Footer
         }
-        val circle = remember { Animatable(if (screen.fresh) 0f else 1f) }
-        LaunchedEffect(bill.balanced) { if (bill.balanced && circle.value < 1f) { delay(500); circle.animateTo(1f, tween(450)) } }
         Row(Modifier.fillMaxWidth().padding(vertical = if (bill.balanced) 8.dp else 0.dp).padding(end = if (bill.balanced) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Printed(label, Modifier.weight(1f), 19f, bold = true)
             Amount(money.text(bill.total), if (bill.balanced) Modifier.circled(colors.pen, 1, 18.dp, 7.dp, 3.dp) { circle.value } else Modifier)
@@ -297,7 +299,8 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
 fun Amount(text: String, modifier: Modifier = Modifier) = Printed(text, modifier, when { text.length <= 10 -> 33f; text.length <= 13 -> 27f; else -> 21f }, bold = true, lines = 1)
 
 @Composable
-private fun PhotoScreen(app: App, bill: Bill, photos: Map<Int, ImageBitmap>) = Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
+private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<Int, ImageBitmap>) = Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
+    platform.WhiteStatusBar()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 60.dp), Arrangement.spacedBy(8.dp)) {
         for ((i, photo) in photos.toList().sortedBy { it.first }) {
             val lines = bill.lines.filter { it.area?.photo == i }

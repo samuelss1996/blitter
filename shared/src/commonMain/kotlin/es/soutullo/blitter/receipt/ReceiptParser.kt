@@ -83,7 +83,7 @@ class ReceiptParser(private val digits: Int) {
         if (words.lastOrNull()?.text in SYMBOLS) words = words.dropLast(1)
         if (words.isEmpty()) return null
         val used = row.take(end + 1).map { it.word }
-        val name = withQuantityFirst(words.map { it.text })
+        val name = withQuantityFirst(withoutZeros(words.map { it.text }))
         if (name.none { it.isLetter() }) return null
         return Priced(
             ReadItem(
@@ -94,6 +94,17 @@ class ReceiptParser(private val digits: Int) {
             ),
             price.decimals,
         )
+    }
+
+    /** A zero inside a word, or alone between words in capitals, is an O. */
+    private fun withoutZeros(words: List<String>) = words.mapIndexed { i, word ->
+        fun capitals(at: Int) = words.getOrNull(at)?.let { w -> w.any { it.isLetter() } && w.none { it.isLowerCase() || it.isDigit() } } == true
+        when {
+            word == "0" -> if (capitals(i - 1) && capitals(i + 1)) "O" else word
+            '0' in word && word.any { it.isLetter() } && word.all { it.isLetter() || it == '0' } ->
+                word.mapIndexed { at, c -> if (c != '0') c else if (at > 0 && word.any { it.isLowerCase() }) 'o' else 'O' }.joinToString("")
+            else -> word
+        }
     }
 
     /** "Cerveza 3 2,50" (quantity and unit price before the total of the line) is "3 Cerveza". */
@@ -107,7 +118,7 @@ class ReceiptParser(private val digits: Int) {
             while (text.size > 1 && text.last().lowercase() in listOf("x", "×")) text.removeAt(text.lastIndex)
             text.add(0, last)
         }
-        return text.joinToString(" ").trim(' ', '.', ':', '-', '_', '*')
+        return text.joinToString(" ").replace(BROKEN_NUMBER, "$1$2").trim(' ', '.', ':', '-', '_', '*')
     }
 
     private class Amount(val value: Long, val negative: Boolean, val decimals: Boolean)
@@ -136,7 +147,7 @@ class ReceiptParser(private val digits: Int) {
     /** The name of the place: the first line with letters and almost no digits, above the products. */
     private fun title(rows: List<List<Placed>>, prices: List<Priced?>): String? {
         val first = prices.indexOfFirst { it != null }.let { if (it < 0) rows.size else it }
-        return rows.take(minOf(first, 4)).map { r -> r.joinToString(" ") { it.word.text }.trim() }
+        return rows.take(minOf(first, 4)).map { r -> withoutZeros(r.map { it.word.text }).joinToString(" ").trim() }
             .firstOrNull { t -> t.count { it.isLetter() } >= 3 && t.count { it.isDigit() } <= 2 && t.length <= 40 }
     }
 
@@ -150,6 +161,9 @@ class ReceiptParser(private val digits: Int) {
         val SYMBOLS = listOf("€", "$", "£", "¥", "R$", "-", "−", "–")
         val CURRENCIES = setOf("EUR", "USD", "GBP", "JPY", "BRL", "MXN", "PLN", "ZŁ", "KR", "CHF")
         val PRICE = Regex("""([-−–—]?)\s*(?:R?[€$£¥])?\s*(?:(\d{1,3}(?:[.,'’]\d{3})+)(?:[.,](\d{2}))?|(\d{1,7})(?:[.,](\d{1,2}))?)[.,]?\s*[€$£¥]?([-−–—]?)""")
+
+        /** "8. 25%" */
+        val BROKEN_NUMBER = Regex("""(\d[.,]) (\d)""")
 
         /** Whole words, in the languages with this alphabet that are most likely. */
         fun words(vararg words: String) = Regex("(^|[^\\p{L}])(${words.joinToString("|")})($|[^\\p{L}])")

@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // Fields with their own state do not fit a text that lives in the bill.
+
 package es.soutullo.blitter.ui
 
 import androidx.compose.animation.core.Animatable
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -51,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,16 +63,22 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Message
 import es.soutullo.blitter.res.*
@@ -78,6 +89,10 @@ import org.jetbrains.compose.resources.stringResource
 val Soft = RoundedCornerShape(4.dp)
 
 @Composable fun keyboardOpen() = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+/** A phone on its side: there is no height for everything, one thing over another. */
+@Composable
+fun isLow() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
 
 /** Tap that dims what is touched. */
 @Composable
@@ -96,7 +111,15 @@ fun Page(
     over: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) = Box(Modifier.fillMaxSize().background(background), Alignment.TopCenter) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp)) {
+    if (footer != null && isLow()) Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 960.dp).fillMaxSize()) {
+        Column(Modifier.weight(0.42f).fillMaxHeight()) {
+            header()
+            Spacer(Modifier.weight(1f))
+            footer()
+        }
+        Column(Modifier.weight(0.58f), content = content)
+    }
+    else Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxSize()) {
         header()
         Column(Modifier.weight(1f), content = content)
         footer?.invoke(this)
@@ -243,6 +266,16 @@ fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, c
     }
 }
 
+/** Handwritten digits lean out of their width and the field would cut the last one, so it ends with a narrow space. */
+private val Slanted = VisualTransformation { text ->
+    if (text.isEmpty()) return@VisualTransformation TransformedText(text, OffsetMapping.Identity)
+    val end = AnnotatedString("\u00A0", SpanStyle(fontSize = 16.sp))
+    TransformedText(text + end, object : OffsetMapping {
+        override fun originalToTransformed(offset: Int) = offset
+        override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(text.length)
+    })
+}
+
 /**
  * A text to write over. If [editing] is given, it replaces [text] while it has the cursor and is selected whole, which is
  * how amounts work.
@@ -263,7 +296,8 @@ fun Field(
     BasicTextField(
         value,
         { new ->
-            if (selecting && new.text == value.text) return@BasicTextField
+            // The tap that focuses it arrives late, with the cursor and maybe the text of before.
+            if (selecting && (new.text == value.text || new.text == text)) return@BasicTextField
             selecting = false
             val changed = new.text != value.text
             value = new
@@ -280,7 +314,7 @@ fun Field(
                 onFocus(focused)
             }
         }.semantics { contentDescription = label },
-        singleLine = true, textStyle = style, cursorBrush = SolidColor(colors.pen),
+        singleLine = true, textStyle = style, visualTransformation = if (style.textAlign == TextAlign.End && style.fontFamily == LocalLetters.current.hand) Slanted else VisualTransformation.None, cursorBrush = SolidColor(colors.pen),
         keyboardOptions = KeyboardOptions(capital, keyboardType = if (editing != null) KeyboardType.Decimal else KeyboardType.Text, imeAction = action),
         keyboardActions = KeyboardActions { onAction() },
         decorationBox = { inner ->

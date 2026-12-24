@@ -187,7 +187,7 @@ private fun Total(name: String, amount: String) = Row(Modifier.fillMaxWidth().he
 @Composable
 private fun BoxScope.Menu(app: App, bill: Bill) {
     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { app.show(null) } })
-    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp), Alignment.TopEnd) {
+    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxWidth(), Alignment.TopEnd) {
         Column(
             Modifier.padding(top = 56.dp, end = 12.dp).shadow(12.dp, RoundedCornerShape(8.dp)).background(if (colors.dark) colors.buttonOff else colors.paper, RoundedCornerShape(8.dp)).padding(vertical = 6.dp),
         ) {
@@ -206,12 +206,13 @@ private fun MenuItem(text: String, action: () -> Unit) =
 /** Percentage, amount and total: writing one changes the other two. */
 @Composable
 private fun BoxScope.TipSheet(app: App, bill: Bill, split: Split) = Sheet(stringResource(Res.string.tip), { app.show(null) }) {
+    val focus = LocalFocusManager.current
     val money = app.money
     val fixed = bill.tip.fixed
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         for (p in listOf(0, 500, 1000, 1500, 2000)) {
             val text = if (p == 0) stringResource(Res.string.no_tip) else app.percent(p)
-            Choice(text, fixed == null && bill.tip.percent == p, text, Modifier.weight(1f).height(48.dp)) { app.tipPercent(p) }
+            Choice(text, fixed == null && bill.tip.percent == p, text, Modifier.weight(1f).height(48.dp)) { focus.clearFocus(); app.tipPercent(p) }
         }
     }
     val percent = if (fixed == null) bill.tip.percent else if (split.subtotal <= 0) 0 else ((split.tip * 1000 + split.subtotal / 2) / split.subtotal * 10).coerceAtMost(1_000_000).toInt()
@@ -222,7 +223,7 @@ private fun BoxScope.TipSheet(app: App, bill: Bill, split: Split) = Sheet(string
     }
     val round = money.roundedUp(split.total)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.CenterEnd) {
-        if (round != split.total) Link(stringResource(Res.string.round_to, money.text(round))) { app.tipRoundUp() }
+        if (round != split.total) Link(stringResource(Res.string.round_to, money.text(round))) { focus.clearFocus(); app.tipRoundUp() }
     }
     if (app.hasService(bill)) Written(stringResource(Res.string.tip_has_service), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center)
     else if (bill.charges.isNotEmpty()) Say(stringResource(Res.string.tip_base, money.text(split.subtotal)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)

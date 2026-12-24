@@ -58,6 +58,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -100,7 +101,9 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         val scope = rememberCoroutineScope()
         val nowFound by rememberUpdatedState(found)
         val nowPhoto by rememberUpdatedState(onPhoto)
-        val worker = remember { Executors.newSingleThreadExecutor() }
+        val thread = remember { Executors.newSingleThreadExecutor() }
+        // An image may still be being read when the screen closes. ML Kit crashes if nobody receives it.
+        val worker = remember { Executor { task -> try { thread.execute(task) } catch (_: RejectedExecutionException) { task.run() } } }
         var camera by remember { mutableStateOf<Camera?>(null) }
         // The whole image that is read is on the screen, with the shape of a phone.
         val shape = AspectRatioStrategy(androidx.camera.core.AspectRatio.RATIO_16_9, AspectRatioStrategy.FALLBACK_RULE_AUTO)
@@ -109,7 +112,7 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
                 .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).build()).build()
         }
         val view = remember {
-            PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+            PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         }
 
         LaunchedEffect(owner) {
@@ -146,7 +149,7 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         DisposableEffect(owner) {
             onDispose {
                 ProcessCameraProvider.getInstance(context).let { f -> f.addListener({ runCatching { f.get().unbindAll() } }, ContextCompat.getMainExecutor(context)) }
-                worker.shutdown()
+                thread.shutdown()
             }
         }
         LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }

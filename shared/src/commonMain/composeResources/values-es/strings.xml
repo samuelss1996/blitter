@@ -50,6 +50,8 @@
     <string name="no_total_help">Si el ticket sigue, haz otra foto de lo que falta.</string>
     <string name="another_photo">Otra foto</string>
     <string name="it_is_complete">Está completo</string>
+    <string name="not_read_title">No he podido leerla</string>
+    <string name="not_read_help">Puede que Google Play aún esté descargando el lector de texto. Prueba dentro de un rato.</string>
     <string name="no_products_title">No encuentro productos</string>
     <string name="no_products_help">Prueba más cerca, con luz y sin arrugas.</string>
     <string name="repeat_photo">Repetir la foto</string>

@@ -105,7 +105,7 @@ class App(
     fun deleteSelected() {
         val ids = state.selected.orEmpty()
         if (ids.isEmpty()) return
-        set(state.copy(bills = state.bills.filter { it.id !in ids }, selected = null, query = null).saying(Message.BillsGone(ids.size)))
+        set(state.copy(bills = state.bills.filter { it.id !in ids }, selected = null, query = null).saying(Message.BillsGone(ids.size), state.copy(selected = null)))
     }
 
     fun open(id: Long) {
@@ -145,7 +145,7 @@ class App(
 
     fun photoTaken(photo: Photo?) {
         val screen = state.screen as? Screen.Camera ?: return
-        if (photo == null) return set(state.copy(overlay = Overlay.NoProducts))
+        if (photo == null) return set(state.copy(overlay = Overlay.NotRead))
         val read = ReceiptParser(localMoney.digits).parse(photo.page)
         val all = if (screen.rest) state.waiting?.plus(read) ?: read else read
         val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
@@ -175,14 +175,16 @@ class App(
 
     private fun blank(source: Source): Bill {
         val now = clock()
-        // Coming back to take the photo again replaces what was read.
-        val id = state.bill?.id ?: maxOf(now, (state.bills.maxOfOrNull { it.id } ?: 0) + 1)
+        // Coming back to take the photo again replaces what was read, but not what was written by hand.
+        val id = state.bill?.takeIf { it.source == Source.PHOTO }?.id ?: maxOf(now, (state.bills.maxOfOrNull { it.id } ?: 0) + 1)
         return Bill(id, nameFor(now), now, localMoney.code, source, tip = Tip(state.settings.defaultTip))
     }
 
     private fun nameFor(date: Long) = words.billFrom.fill(dateText(date))
 
     fun byHand() {
+        val before = state.bill
+        if (before?.source == Source.HAND) return set(state.at(Screen.Review()).copy(waiting = null, waitingPhotos = emptyList(), focus = Focus.Name(before.nextId)))
         val new = blank(Source.HAND)
         val clean = state.copy(bills = state.bills.filter { it.id != new.id })
         set(clean.with(new).at(Screen.Review()).copy(waiting = null, waitingPhotos = emptyList(), focus = Focus.Name(new.nextId)))
@@ -562,7 +564,7 @@ class App(
                 is Screen.Camera -> if (screen.rest) set(s.at(Screen.Camera()).copy(overlay = Overlay.NoTotal)) else leaveCamera()
                 is Screen.Review -> tidied(s).let { t ->
                     if (screen.amending) { if (t.bill!!.lines.isEmpty()) set(t) else set(t.at(Screen.Summary)) }
-                    else if (s.resumed || t.bill!!.source == Source.HAND) home(t)
+                    else if (s.resumed) home(t)
                     else set(t.at(Screen.Camera()))
                 }
                 Screen.Names -> tidiedPeople(s).let { t -> if (s.resumed) home(t) else set(t.with(t.bill!!.copy(step = Step.REVIEW)).at(Screen.Review())) }

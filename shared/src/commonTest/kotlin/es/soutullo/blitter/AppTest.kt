@@ -171,6 +171,13 @@ class AppTest {
         assertEquals("Vale" to -1_000L, bill.charges.single().let { it.name to it.amount })
         assertEquals("Cuenta del 24/12/2026", bill.name)
         back(); back()
+        assertEquals(Screen.Camera(), state.screen)
+        byHand()
+        assertEquals(2, bill.lines.size)
+        back()
+        photoTaken(Photo("a.jpg", page(*receipt)))
+        assertEquals(2, saved.size)
+        back(); back()
         assertEquals(Screen.Home, state.screen)
         assertEquals(1, saved.size)
     }

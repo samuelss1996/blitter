@@ -39,6 +39,9 @@ interface Platform {
     /** Handles the system back gesture. */
     @Composable fun OnBack(enabled: Boolean, action: () -> Unit)
 
+    /** While it is on the screen, the clock and the rest of the status bar are white. */
+    @Composable fun WhiteStatusBar()
+
     /** Whether the system asks for fewer animations. */
     @Composable fun reducedMotion(): Boolean
 }

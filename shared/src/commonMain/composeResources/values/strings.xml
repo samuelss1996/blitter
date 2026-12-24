@@ -58,6 +58,8 @@
     <string name="no_total_help">If the receipt goes on, take another photo of what is missing.</string>
     <string name="another_photo">Another photo</string>
     <string name="it_is_complete">It is complete</string>
+    <string name="not_read_title">I couldn't read it</string>
+    <string name="not_read_help">Google Play may still be downloading the text reader. Try again in a while.</string>
     <string name="no_products_title">I can't find any products</string>
     <string name="no_products_help">Try closer, with light and without creases.</string>
     <string name="repeat_photo">Take it again</string>

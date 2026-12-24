@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import es.soutullo.blitter.app.App
-import es.soutullo.blitter.app.Screen
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.data.OldDatabase
 import es.soutullo.blitter.data.Recents
@@ -93,7 +92,7 @@ class Blitter(private val context: Context, version: String, adUnit: String) {
         activity.setContent {
             val theme = app.state.settings.theme
             val dark = theme == Theme.DARK || theme == Theme.SYSTEM && isSystemInDarkTheme()
-            val overPhoto = app.state.screen is Screen.Camera
+            val overPhoto = platform.whiteStatusBar
             LaunchedEffect(dark, overPhoto) {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView).run { isAppearanceLightStatusBars = !dark && !overPhoto; isAppearanceLightNavigationBars = !dark }
             }

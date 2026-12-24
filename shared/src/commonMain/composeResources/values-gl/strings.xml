@@ -50,6 +50,8 @@
     <string name="no_total_help">Se o tícket segue, fai outra foto do que falta.</string>
     <string name="another_photo">Outra foto</string>
     <string name="it_is_complete">Está completo</string>
+    <string name="not_read_title">Non puiden lela</string>
+    <string name="not_read_help">Pode que Google Play aínda estea descargando o lector de texto. Proba dentro dun anaco.</string>
     <string name="no_products_title">Non atopo produtos</string>
     <string name="no_products_help">Proba máis preto, con luz e sen engurras.</string>
     <string name="repeat_photo">Repetir a foto</string>
