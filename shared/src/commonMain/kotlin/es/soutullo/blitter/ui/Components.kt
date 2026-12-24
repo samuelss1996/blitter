@@ -310,7 +310,7 @@ fun Field(
                     val now = if (focused) editing() else text
                     value = TextFieldValue(now, if (focused) TextRange(0, now.length) else TextRange.Zero)
                     selecting = focused && now.isNotEmpty()
-                }
+                } else value = value.copy(selection = if (focused) TextRange(value.text.length) else TextRange.Zero)
                 onFocus(focused)
             }
         }.semantics { contentDescription = label },
