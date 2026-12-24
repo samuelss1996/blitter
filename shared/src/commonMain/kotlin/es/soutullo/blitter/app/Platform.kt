@@ -1,0 +1,81 @@
+package es.soutullo.blitter.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import es.soutullo.blitter.model.Money
+import es.soutullo.blitter.receipt.Page
+
+/** What each system does in its own way. */
+interface Platform {
+    val version: String
+    val localMoney: Money
+    fun money(code: String): Money
+    fun now(): Long
+
+    /** "24/12/2026", as written in the country of the phone. */
+    fun shortDate(date: Long): String
+
+    /** "22 Dec", with the year if it is not the current one. */
+    fun dayAndMonth(date: Long): String
+    fun time(date: Long): String
+    fun isToday(date: Long): Boolean
+
+    fun loadSettings(): Settings
+    fun saveSettings(settings: Settings)
+
+    fun share(image: ImageBitmap, title: String)
+    fun writeToDeveloper()
+    fun openPrivacyPolicy()
+    val hasPrivacyPolicy: Boolean
+
+    val photos: Photos
+    val camera: CameraDevice
+    val shop: Shop
+
+    /** The space for the ad, 300 × 250. Empty if there is nothing to show. */
+    @Composable fun Ad(modifier: Modifier)
+
+    /** Handles the system back gesture. */
+    @Composable fun OnBack(enabled: Boolean, action: () -> Unit)
+
+    /** While it is on the screen, the clock and the rest of the status bar are white. */
+    @Composable fun WhiteStatusBar()
+
+    /** Whether the system asks for fewer animations. */
+    @Composable fun reducedMotion(): Boolean
+}
+
+/** A photo already saved, with what was read in it. */
+class Photo(val name: String, val page: Page)
+
+interface Photos {
+    /** Null if it is not there any more. */
+    suspend fun load(name: String): ImageBitmap?
+    fun deleteAllBut(names: Set<String>)
+}
+
+interface CameraDevice {
+    /**
+     * Shows what the camera sees and reads it all the time. When [found] accepts what was read, that image becomes the
+     * photo. A change in [shots] takes one at any moment.
+     */
+    @Composable fun Preview(modifier: Modifier, torch: Boolean, shots: Int, found: (Page) -> Boolean, onPhoto: (Photo?) -> Unit)
+
+    @Composable fun permission(): Permission
+
+    /** Returns what opens the gallery. */
+    @Composable fun gallery(onPhoto: (Photo?) -> Unit, onStart: () -> Unit): () -> Unit
+}
+
+class Permission(val granted: Boolean, val ask: () -> Unit)
+
+class Offer(val id: String, val name: String, val price: String)
+
+interface Shop {
+    /** Read inside a composition: it changes when a purchase finishes. */
+    val adsRemoved: Boolean
+    val offers: List<Offer>
+    fun refresh()
+    fun buy(offer: Offer)
+}

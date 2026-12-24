@@ -1,0 +1,245 @@
+package es.soutullo.blitter.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import es.soutullo.blitter.app.App
+import es.soutullo.blitter.app.Focus
+import es.soutullo.blitter.app.Overlay
+import es.soutullo.blitter.app.Platform
+import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.Own
+import es.soutullo.blitter.model.Source
+import es.soutullo.blitter.model.Split
+import es.soutullo.blitter.model.percentText
+import es.soutullo.blitter.res.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** "12,5 %", as written in each language. */
+@Composable
+fun App.percent(hundredths: Int) = stringResource(Res.string.percent, percentText(hundredths, money.decimal))
+
+/** "Tip 10%", or only "Tip" if it is a fixed amount. */
+@Composable
+fun App.tipName(bill: Bill) = if (bill.tip.fixed != null) stringResource(Res.string.tip) else stringResource(Res.string.tip_percent, percent(bill.tip.percent))
+
+@Composable
+fun SummaryScreen(app: App, platform: Platform) {
+    val s = app.state
+    val bill = s.bill ?: return
+    val money = app.money
+    val split = remember(bill) { Split(bill) }
+    val share = rememberSharing(app, platform)
+    Page(
+        header = {
+            TopBar(app, pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)) {
+                IconButton(Icon.ADD_PERSON, stringResource(Res.string.add_person), color = colors.pen) { app.addPerson() }
+                IconButton(Icon.MORE, stringResource(Res.string.more_options), color = colors.pen) { app.show(Overlay.Menu) }
+            }
+            Printed(stringResource(Res.string.bill_title), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center, bold = true)
+            BillName(app, bill)
+            Printed("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", Modifier.fillMaxWidth().padding(bottom = 12.dp), 12f, colors.faded, align = TextAlign.Center)
+        },
+        footer = {
+            Footer(app) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Printed(stringResource(Res.string.total), Modifier.weight(1f), 19f, bold = true)
+                    Amount(money.text(split.total))
+                }
+                if (split.pending > 0) MainButton(stringResource(Res.string.amount_pending, money.text(split.pending))) { app.sharePending() }
+                else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (s.opened) MainButton(stringResource(Res.string.share)) { share(null) }
+                    else {
+                        BorderButton(stringResource(Res.string.share), Modifier.weight(1f)) { share(null) }
+                        MainButton(stringResource(Res.string.finish), Modifier.weight(1f)) { app.finish() }
+                    }
+                }
+            }
+        },
+        over = {
+            when (s.overlay) {
+                Overlay.Tip -> TipSheet(app, bill, split)
+                Overlay.Menu -> Menu(app, bill)
+                else -> {}
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState())) {
+            bill.people.forEachIndexed { i, person ->
+                key(person.id) {
+                    if (i > 0) Cut()
+                    PersonPart(app, bill, split, person.id, person.name) { share(person.id) }
+                }
+            }
+            Column(Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Total(stringResource(Res.string.subtotal), money.text(split.subtotal))
+                for ((charge, amount) in split.charges) Total(charge.name, money.text(amount))
+                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val any = split.tip > 0
+                    Printed(if (any) app.tipName(bill) else stringResource(Res.string.tip), Modifier.weight(1f))
+                    if (any) Written(money.text(split.tip), size = 27f)
+                    else { Say(stringResource(Res.string.add), color = colors.pen, weight = FontWeight.SemiBold); Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillName(app: App, bill: Bill) {
+    val focus = LocalFocusManager.current
+    var on by remember { mutableStateOf(false) }
+    val letters = LocalLetters.current
+    val style = if (on) letters.written(24f, colors.pen, 30f) else letters.printed(14f, colors.ink)
+    Field(
+        bill.name, app::renameBill, style.copy(textAlign = TextAlign.Center), stringResource(Res.string.bill_name),
+        Modifier.padding(horizontal = 28.dp).fillMaxWidth().height(38.dp).then(if (on) Modifier.solidLine(colors.pen) else Modifier),
+        action = ImeAction.Done, onAction = { focus.clearFocus() }, wanted = app.state.focus == Focus.BillName, onWanted = app::focused,
+        onFocus = { on = it; if (!it) app.tidyReview() },
+    )
+}
+
+/** Where to cut to give each one their part. */
+@Composable
+private fun Cut() = Box(Modifier.fillMaxWidth().height(2.dp).dashedLine(colors.dash)) {
+    Box(Modifier.offset(x = 8.dp).align(Alignment.CenterStart)) {
+        Drawing(Icon.SCISSORS, Modifier.overflowing().background(colors.paper), 17.dp, if (colors.dark) colors.faded else colors.ink, width = 1.5.dp)
+    }
+}
+
+@Composable
+private fun PersonPart(app: App, bill: Bill, split: Split, id: Int, name: String, share: () -> Unit) {
+    val open = app.state.expanded == id
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().tap { app.expand(id) }.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+            Written(name, Modifier.weight(1f).padding(end = 10.dp), 33f)
+            Printed(app.money.text(split.pays[id] ?: 0), size = 21f, bold = true, lines = 1)
+            Drawing(if (open) Icon.UP else Icon.DOWN, Modifier.padding(start = 2.dp), 22.dp, colors.pen, width = 2.dp)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            val own = remember(split, id) { split.own(id) }
+            if (own.isEmpty()) Printed(stringResource(Res.string.nothing), Modifier.padding(start = 38.dp), 13.5f)
+            for (row in own) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), Arrangement.spacedBy(8.dp)) {
+                Printed(sharesText(row), Modifier.widthIn(min = 30.dp), 13.5f, colors.faded)
+                Printed(ownName(app, bill, row), Modifier.weight(1f), 13.5f)
+                Printed(app.money.text(row.amount), size = 13.5f)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                Link(stringResource(Res.string.correct)) { app.correct(id) }
+                Link(stringResource(if (app.isMe(name)) Res.string.share_own_you else Res.string.share_own), action = share)
+            }
+        }
+    }
+}
+
+fun sharesText(row: Own) = if (row is Own.Product && row.shares < row.of) "${row.shares}/${row.of}" else ""
+
+@Composable
+fun ownName(app: App, bill: Bill, row: Own) = when (row) {
+    is Own.Product -> row.line.product
+    is Own.Extra -> row.charge.name
+    is Own.TipPart -> app.tipName(bill)
+}
+
+@Composable
+private fun Total(name: String, amount: String) = Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+    Printed(name, Modifier.weight(1f)); Printed(amount)
+}
+
+@Composable
+private fun BoxScope.Menu(app: App, bill: Bill) {
+    Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { app.show(null) } })
+    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxWidth(), Alignment.TopEnd) {
+        Column(
+            Modifier.padding(top = 56.dp, end = 12.dp).shadow(12.dp, RoundedCornerShape(8.dp)).background(if (colors.dark) colors.buttonOff else colors.paper, RoundedCornerShape(8.dp)).padding(vertical = 6.dp),
+        ) {
+            MenuItem(stringResource(Res.string.rename)) { app.rename() }
+            MenuItem(stringResource(if (bill.source == Source.HAND) Res.string.amend_products else Res.string.amend_receipt)) { app.amend() }
+            MenuItem(stringResource(Res.string.duplicate)) { app.duplicate() }
+            MenuItem(stringResource(Res.string.delete)) { app.delete() }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(text: String, action: () -> Unit) =
+    Box(Modifier.width(220.dp).tap(action = action).heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.CenterStart) { Say(text, size = 16f) }
+
+/** Percentage, amount and total: writing one changes the other two. */
+@Composable
+private fun BoxScope.TipSheet(app: App, bill: Bill, split: Split) = Sheet(stringResource(Res.string.tip), { app.show(null) }) {
+    val focus = LocalFocusManager.current
+    val money = app.money
+    val fixed = bill.tip.fixed
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        for (p in listOf(0, 500, 1000, 1500, 2000)) {
+            val text = if (p == 0) stringResource(Res.string.no_tip) else app.percent(p)
+            Choice(text, fixed == null && bill.tip.percent == p, text, Modifier.weight(1f).height(48.dp)) { focus.clearFocus(); app.tipPercent(p) }
+        }
+    }
+    val percent = if (fixed == null) bill.tip.percent else if (split.subtotal <= 0) 0 else ((split.tip * 1000 + split.subtotal / 2) / split.subtotal * 10).coerceAtMost(1_000_000).toInt()
+    Column {
+        TipField(stringResource(Res.string.percentage), app.percent(percent), { if (fixed == null && percent > 0) percentText(percent, money.decimal) else "" }, app::tipPercent)
+        TipField(stringResource(Res.string.tip), money.text(split.tip), { if (split.tip > 0) money.plain(split.tip) else "" }, app::tipAmount)
+        TipField(stringResource(Res.string.total), money.text(split.total), { money.plain(split.total) }, app::tipTotal, big = true)
+    }
+    val round = money.roundedUp(split.total)
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.CenterEnd) {
+        if (round != split.total) Link(stringResource(Res.string.round_to, money.text(round))) { focus.clearFocus(); app.tipRoundUp() }
+    }
+    if (app.hasService(bill)) Written(stringResource(Res.string.tip_has_service), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center)
+    else if (bill.charges.isNotEmpty()) Say(stringResource(Res.string.tip_base, money.text(split.subtotal)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+    MainButton(stringResource(Res.string.done)) { app.show(null) }
+}
+
+@Composable
+private fun TipField(name: String, text: String, editing: () -> String, onText: (String) -> Unit, big: Boolean = false) {
+    var on by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth().height(50.dp).then(if (on) Modifier.solidLine(colors.pen) else Modifier.dashedLine(colors.lightDash)), verticalAlignment = Alignment.CenterVertically) {
+        Printed(name, Modifier.weight(1f), if (big) 19f else 15f, bold = big)
+        Field(
+            text, onText, LocalLetters.current.written(28f, colors.pen, 32f).copy(textAlign = TextAlign.End), name, Modifier.width(180.dp).height(48.dp),
+            editing = editing, action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = { on = it },
+        )
+    }
+}
+

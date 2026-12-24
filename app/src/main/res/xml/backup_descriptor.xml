@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="file" path="instant-run"/>
+    <!-- Photos do not fit in the 25 MB of the backup, and going over them would leave the bills out too. -->
+    <exclude domain="file" path="photos/" />
 </full-backup-content>

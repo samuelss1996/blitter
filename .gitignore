@@ -6,7 +6,7 @@
 !/.idea/dictionaries/
 !/.idea/inspectionProfiles/
 .DS_Store
-/build
+build/
 /captures
 .externalNativeBuild
 .secrets/
