@@ -1,0 +1,113 @@
+package es.soutullo.blitter.model
+
+import kotlinx.serialization.Serializable
+
+// Amounts are integers in the minor unit of the currency. Percentages are integers in hundredths: 12.5 % is 1250.
+
+enum class Source { PHOTO, HAND }
+
+/** Last step reached, to resume the bill where it was left. */
+enum class Step { REVIEW, NAMES, PICK, REST, DONE }
+
+/** A piece of a photo, as fractions of its width and height. */
+@Serializable
+data class Area(val photo: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+@Serializable
+data class Person(val id: Int, val name: String)
+
+@Serializable
+data class Line(
+    val id: Int,
+    val name: String = "",
+    val amount: Long = 0,
+    /** Shares by person id. */
+    val shares: Map<Int, Int> = emptyMap(),
+    /** Split between all the people in the bill, including those added later. */
+    val everyone: Boolean = false,
+    /** Who got it in the last step: null if it was not decided there, empty if everyone. */
+    val rest: List<Int>? = null,
+    val nameByHand: Boolean = false,
+    val amountByHand: Boolean = false,
+    val nameDoubt: Boolean = false,
+    val amountDoubt: Boolean = false,
+    val area: Area? = null,
+) {
+    val isBlank get() = name.isBlank() && amount == 0L
+    val taken get() = everyone || shares.isNotEmpty()
+
+    /** The name without the quantity printed before it. */
+    val product get() = name.replace(QUANTITY, "")
+
+    private companion object {
+        val QUANTITY = Regex("""^\s*\d{1,2}\s*[x×]?\s+(?=\S)""")
+    }
+}
+
+/** Service, tax or discount. It is shared in proportion to what each person took. */
+@Serializable
+data class Charge(
+    val id: Int,
+    val name: String = "",
+    val amount: Long = 0,
+    /** Over all the products. When set, [amount] follows it. */
+    val percent: Int? = null,
+    val discount: Boolean = false,
+    val nameByHand: Boolean = false,
+    val amountByHand: Boolean = false,
+    val area: Area? = null,
+)
+
+@Serializable
+data class Tip(val percent: Int = 0, val fixed: Long? = null)
+
+@Serializable
+data class Bill(
+    val id: Long,
+    val name: String,
+    /** Epoch milliseconds. */
+    val date: Long,
+    val currency: String,
+    val source: Source,
+    val lines: List<Line> = emptyList(),
+    val charges: List<Charge> = emptyList(),
+    val people: List<Person> = emptyList(),
+    val tip: Tip = Tip(),
+    /** The total printed on the receipt. */
+    val readTotal: Long? = null,
+    val photos: List<String> = emptyList(),
+    val step: Step = Step.REVIEW,
+    /** Index of the person choosing products when [step] is PICK. */
+    val turn: Int = 0,
+    val adSeen: Boolean = false,
+    val nextId: Int = 1,
+) {
+    val productsTotal get() = lines.sumOf { it.amount }
+    val chargesTotal get() = charges.sumOf { it.amount }
+    val total get() = productsTotal + chargesTotal
+    val balanced get() = readTotal != null && readTotal == total
+
+    fun sharesOf(line: Line): Map<Int, Int> = when {
+        line.everyone -> people.associate { it.id to 1 }
+        else -> people.mapNotNull { p -> line.shares[p.id]?.takeIf { it > 0 }?.let { p.id to it } }.toMap()
+    }
+
+    fun line(id: Int) = lines.firstOrNull { it.id == id }
+    fun edit(id: Int, change: (Line) -> Line) = copy(lines = lines.map { if (it.id == id) change(it) else it })
+    fun editCharge(id: Int, change: (Charge) -> Charge) = copy(charges = charges.map { if (it.id == id) change(it) else it })
+
+    /** Percentage charges follow the products. */
+    fun recalculated(): Bill = productsTotal.let { products ->
+        copy(charges = charges.map { c ->
+            if (c.percent == null) c else c.copy(amount = percentOf(products, c.percent).let { if (c.discount) -it else it })
+        })
+    }
+
+    fun without(person: Int) = copy(
+        people = people.filter { it.id != person },
+        lines = lines.map { l ->
+            val rest = l.rest?.filter { it != person }
+            l.copy(shares = l.shares - person, rest = if (rest?.isEmpty() == true && !l.rest.isEmpty()) null else rest)
+        },
+    )
+}

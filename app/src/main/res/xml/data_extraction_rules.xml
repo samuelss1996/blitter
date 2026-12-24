@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="file" path="instant-run" />
+        <!-- Photos do not fit in the 25 MB of the backup, and going over them would leave the bills out too. -->
+        <exclude domain="file" path="photos/" />
     </cloud-backup>
-    <device-transfer>
-        <exclude domain="file" path="instant-run" />
-    </device-transfer>
 </data-extraction-rules>

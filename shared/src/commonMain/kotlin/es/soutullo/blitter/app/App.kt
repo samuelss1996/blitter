@@ -1,0 +1,624 @@
+package es.soutullo.blitter.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import es.soutullo.blitter.data.Recents
+import es.soutullo.blitter.model.Area
+import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.Charge
+import es.soutullo.blitter.model.Line
+import es.soutullo.blitter.model.Money
+import es.soutullo.blitter.model.Person
+import es.soutullo.blitter.model.Source
+import es.soutullo.blitter.model.Split
+import es.soutullo.blitter.model.Step
+import es.soutullo.blitter.model.Tip
+import es.soutullo.blitter.model.parsePercent
+import es.soutullo.blitter.model.percentText
+import es.soutullo.blitter.receipt.Page
+import es.soutullo.blitter.receipt.ReadItem
+import es.soutullo.blitter.receipt.Receipt
+import es.soutullo.blitter.receipt.ReceiptParser
+
+/** Writes the changes, in order and outside the main thread. */
+fun interface Saver {
+    fun save(bills: List<Bill>, deleted: Collection<Long>, recents: Recents?)
+}
+
+/** Everything the app can do. The screens only read [state] and call these functions. */
+class App(
+    private val clock: () -> Long,
+    private val moneyOf: (String) -> Money,
+    private val localMoneyOf: () -> Money,
+    private val dateText: (Long) -> String,
+    private val adsRemoved: () -> Boolean,
+    private val saver: Saver,
+    private val saveSettings: (Settings) -> Unit = {},
+    initial: State = State(),
+) {
+    var state by mutableStateOf(initial)
+        private set
+
+    /** Set by the screens before anything else, in the language of the phone. */
+    var words = Words("Me", "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%")
+
+    private val bill get() = checkNotNull(state.bill)
+    private val localMoney get() = localMoneyOf()
+    val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: localMoney
+
+    /** Every change goes through here, so it is saved. */
+    private fun set(next: State) {
+        val old = state
+        state = next
+        if (old.bills !== next.bills || old.recents !== next.recents) {
+            val before = old.bills.associateBy { it.id }
+            val changed = next.bills.filter { before[it.id] !== it }
+            val gone = before.keys - next.bills.mapTo(mutableSetOf()) { it.id }
+            if (changed.isNotEmpty() || gone.isNotEmpty() || old.recents != next.recents)
+                saver.save(changed, gone, next.recents.takeIf { it != old.recents })
+        }
+    }
+
+    fun load(bills: List<Bill>, recents: Recents, settings: Settings, openBill: Long? = null) {
+        state = state.copy(bills = bills, recents = recents, settings = settings)
+        if (openBill != null && state.bill == null) open(openBill)
+    }
+
+    /** Puts [bill] as the open one, and in the list once it has something. */
+    private fun State.with(bill: Bill): State {
+        val listed = bills.any { it.id == bill.id }
+        return copy(
+            bill = bill,
+            bills = when {
+                listed -> bills.map { if (it.id == bill.id) bill else it }
+                bill.lines.isEmpty() && bill.charges.isEmpty() -> bills
+                else -> (bills + bill).sortedByDescending { it.date }
+            },
+        )
+    }
+
+    private fun State.at(screen: Screen) = copy(screen = screen, overlay = null, resumed = false, focus = null, undo = null)
+    private fun State.saying(message: Message, before: State = state) = copy(undo = Undo(message, before.copy(undo = null, focus = null)))
+
+    /** Changes the open bill without moving. */
+    private fun edit(change: (Bill) -> Bill) = set(state.with(change(bill)).copy(undo = null, focus = null))
+
+    fun undo() { state.undo?.let { set(it.state) } }
+    fun focusOn(focus: Focus) { state = state.copy(focus = focus) }
+    fun focused() { if (state.focus != null) state = state.copy(focus = null) }
+
+    // Home
+
+    fun search() = set(state.copy(query = "", undo = null))
+    fun search(text: String) = set(state.copy(query = text))
+    fun closeTop() = set(state.copy(query = null, selected = null, undo = null))
+
+    val foundBills: List<Bill>
+        get() = state.query?.let { plain(it) }?.takeIf { it.isNotBlank() }?.let { q -> state.bills.filter { q.trim() in plain(it.name) } } ?: state.bills
+
+    fun select(id: Long) {
+        val now = state.selected.orEmpty()
+        set(state.copy(selected = if (id in now) now - id else now + id, undo = null))
+    }
+
+    fun deleteSelected() {
+        val ids = state.selected.orEmpty()
+        if (ids.isEmpty()) return
+        set(state.copy(bills = state.bills.filter { it.id !in ids }, selected = null, query = null).saying(Message.BillsGone(ids.size)))
+    }
+
+    fun open(id: Long) {
+        val b = state.bills.firstOrNull { it.id == id } ?: return
+        val screen = when (b.step) {
+            Step.DONE -> Screen.Summary
+            Step.REVIEW -> Screen.Review()
+            Step.NAMES -> Screen.Names
+            Step.PICK -> if (b.people.isEmpty()) Screen.Names else Screen.Pick(b.turn.coerceIn(b.people.indices))
+            Step.REST -> if (b.people.isEmpty()) Screen.Names else Screen.Rest()
+        }
+        set(state.at(screen).copy(bill = b, opened = b.step == Step.DONE, resumed = b.step != Step.DONE, query = null, selected = null, expanded = null))
+    }
+
+    private fun home(from: State = state) = set(from.at(Screen.Home).copy(bill = null, opened = false, expanded = null, waiting = null, waitingPhotos = emptyList()))
+    fun finish() = home()
+
+    fun settings() = set(state.at(Screen.Settings))
+    fun show(overlay: Overlay?) = set(state.copy(overlay = overlay, undo = null))
+
+    // Photo
+
+    fun newBill() = set(state.at(Screen.Camera()).copy(bill = null, opened = false, query = null, selected = null))
+
+    private var lastSeen: Long? = null
+
+    /** Called for each image of the camera. True when two in a row add up to the same total. */
+    fun found(page: Page): Boolean {
+        val screen = state.screen as? Screen.Camera ?: return false
+        if (state.overlay != null) return false
+        val read = ReceiptParser(localMoney.digits).parse(page).let { r -> if (screen.rest) state.waiting?.plus(r) ?: r else r }
+        val total = read.total?.takeIf { read.balanced }
+        val sure = total != null && total == lastSeen
+        lastSeen = if (sure) null else total
+        return sure
+    }
+
+    fun photoTaken(photo: Photo?) {
+        val screen = state.screen as? Screen.Camera ?: return
+        if (photo == null) return set(state.copy(overlay = Overlay.NoProducts))
+        val read = ReceiptParser(localMoney.digits).parse(photo.page)
+        val all = if (screen.rest) state.waiting?.plus(read) ?: read else read
+        val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
+        when {
+            read.items.isEmpty() -> set(state.copy(overlay = Overlay.NoProducts))
+            all.total == null -> set(state.copy(waiting = all, waitingPhotos = photos, overlay = Overlay.NoTotal))
+            else -> review(all, photos)
+        }
+    }
+
+    fun photoOfTheRest() = set(state.at(Screen.Camera(rest = true)))
+    fun photoIsComplete() { state.waiting?.let { review(it, state.waitingPhotos) } }
+
+    private fun review(read: Receipt, photos: List<String>) {
+        var next = 1
+        fun area(i: ReadItem) = Area(i.photo, i.left, i.top, i.right, i.bottom)
+        val new = blank(Source.PHOTO).let { b ->
+            b.copy(
+                name = read.name ?: b.name,
+                lines = read.items.map { Line(next++, it.name, it.amount, nameDoubt = it.nameDoubt, amountDoubt = it.amountDoubt, area = area(it)) },
+                charges = read.charges.map { (kind, i) -> Charge(next++, i.name, i.amount, discount = i.amount < 0, area = area(i)) },
+                readTotal = read.total, photos = photos, nextId = next,
+            )
+        }
+        set(state.with(new).at(Screen.Review(fresh = true)).copy(waiting = null, waitingPhotos = emptyList()))
+    }
+
+    private fun blank(source: Source): Bill {
+        val now = clock()
+        // Coming back to take the photo again replaces what was read.
+        val id = state.bill?.id ?: maxOf(now, (state.bills.maxOfOrNull { it.id } ?: 0) + 1)
+        return Bill(id, nameFor(now), now, localMoney.code, source, tip = Tip(state.settings.defaultTip))
+    }
+
+    private fun nameFor(date: Long) = words.billFrom.fill(dateText(date))
+
+    fun byHand() {
+        val new = blank(Source.HAND)
+        val clean = state.copy(bills = state.bills.filter { it.id != new.id })
+        set(clean.with(new).at(Screen.Review()).copy(waiting = null, waitingPhotos = emptyList(), focus = Focus.Name(new.nextId)))
+    }
+
+    // Review
+
+    fun renameBill(name: String) = edit { it.copy(name = name.take(60)) }
+
+    private fun editLine(id: Int, change: (Line) -> Line) = edit { b ->
+        // The empty line at the end becomes a product with the first letter.
+        val with = if (b.line(id) == null) b.copy(lines = b.lines + Line(id, nameByHand = true, amountByHand = true), nextId = maxOf(b.nextId, id + 1)) else b
+        with.edit(id, change).recalculated()
+    }
+
+    fun nameLine(id: Int, name: String) {
+        if (bill.line(id)?.name == name || bill.line(id) == null && name.isBlank()) return
+        editLine(id) { it.copy(name = name.take(80), nameByHand = true, nameDoubt = false) }
+    }
+
+    fun amountLine(id: Int, text: String) {
+        val amount = money.parse(text)
+        if (bill.line(id)?.amount == amount || bill.line(id) == null && text.isBlank()) return
+        editLine(id) { it.copy(amount = amount, amountByHand = true, amountDoubt = false) }
+    }
+
+    fun deleteLine(id: Int) {
+        val line = bill.line(id) ?: return
+        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.LineGone(line.name.ifBlank { words.product })))
+    }
+
+    fun addCharge(discount: Boolean) {
+        val tidy = tidied(state)
+        val b = checkNotNull(tidy.bill)
+        val new = Charge(b.nextId, if (discount) words.discount else words.service, discount = discount, nameByHand = true, amountByHand = true)
+        // Not listed until it has an amount.
+        set(tidy.copy(bill = b.copy(charges = b.charges + new, nextId = b.nextId + 1), focus = Focus.Amount(new.id), undo = null))
+    }
+
+    fun nameCharge(id: Int, name: String) = edit { b -> b.editCharge(id) { it.copy(name = name.take(80), nameByHand = true) } }
+
+    fun amountCharge(id: Int, text: String) = edit { b ->
+        b.editCharge(id) { c ->
+            if (c.percent != null) named(c.copy(percent = parsePercent(text), amountByHand = true))
+            else money.parse(text).let { c.copy(amount = if (c.discount) -kotlin.math.abs(it) else it, amountByHand = true) }
+        }.recalculated()
+    }
+
+    fun chargeAsPercent(id: Int, percent: Boolean) {
+        edit { b -> b.editCharge(id) { c -> if (percent == (c.percent != null)) c else named(c.copy(percent = if (percent) 0 else null, amount = 0)) }.recalculated() }
+        state = state.copy(focus = Focus.Amount(id))
+    }
+
+    /** "Discount 10%". */
+    private fun named(c: Charge): Charge {
+        val name = c.name.replace(Regex("""\s?[\d,.]*\s?%$"""), "")
+        return c.copy(name = if (c.percent == null || c.percent == 0) name else name + " " + words.percent.fill(percentText(c.percent, money.decimal)))
+    }
+
+    fun deleteCharge(id: Int) {
+        val charge = bill.charges.firstOrNull { it.id == id } ?: return
+        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(charge.name.ifBlank { words.service })))
+    }
+
+    fun readTotal(text: String) = edit { it.copy(readTotal = money.parse(text)) }
+
+    /** Removes what is empty, names what has no name and turns negative products into discounts. */
+    private fun tidied(from: State): State {
+        val b = from.bill ?: return from
+        val (discounts, products) = b.lines.filter { !it.isBlank }.partition { it.amount < 0 }
+        val tidy = b.copy(
+            name = b.name.trim().ifEmpty { nameFor(b.date) },
+            lines = products.map { if (it.name.isBlank()) it.copy(name = words.product) else if (it.name != it.name.trim()) it.copy(name = it.name.trim()) else it },
+            charges = b.charges.filter { it.amount != 0L || (it.percent ?: 0) > 0 }.map {
+                if (it.name.isBlank()) it.copy(name = if (it.amount < 0) words.discount else words.service) else it
+            } + discounts.map { Charge(it.id, it.name.ifBlank { words.discount }, it.amount, discount = true, nameByHand = it.nameByHand, amountByHand = it.amountByHand, area = it.area) },
+        ).recalculated()
+        return if (tidy == b) from else from.with(tidy)
+    }
+
+    /** When no field has the cursor. */
+    fun tidyReview() { if (state.screen is Screen.Review || state.screen == Screen.Summary) set(tidied(state)) }
+
+    /** The price to look at when the sum is not right: the doubtful one or, if there is none, the total read. */
+    fun goToDoubt() {
+        val doubt = bill.lines.firstOrNull { it.amountDoubt }
+        state = state.copy(focus = doubt?.let { Focus.Amount(it.id) } ?: Focus.ReadTotal, undo = null)
+    }
+
+    fun goToLine(id: Int) { state = state.copy(overlay = null, focus = Focus.Amount(id)) }
+
+    fun reviewDone() {
+        val tidy = tidied(state)
+        val b = checkNotNull(tidy.bill)
+        if (b.lines.isEmpty()) return set(tidy)
+        if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.at(Screen.Summary))
+        val tip = if (hasService(b)) Tip() else Tip(state.settings.defaultTip)
+        set(tidy.with(b.copy(step = Step.NAMES, tip = tip)).at(Screen.Names))
+    }
+
+    // People
+
+    private val beforeErasing = mutableMapOf<Int, String>()
+
+    private fun hasProducts(person: Int) = bill.lines.any { person in it.shares }
+
+    /** Writing on line [id] of the list. */
+    fun typePerson(id: Int, text: String) {
+        val name = text.take(24)
+        val old = bill.people.firstOrNull { it.id == id }
+        if (old == null) {
+            if (name.isBlank()) return
+            edit { it.copy(people = it.people + Person(id, name), nextId = maxOf(it.nextId, id + 1)) }
+        } else if (old.name != name) {
+            if (name.isBlank() && old.name.isNotBlank()) beforeErasing[id] = old.name
+            edit { b -> b.copy(people = b.people.map { if (it.id == id) it.copy(name = name) else it }) }
+        }
+    }
+
+    /** Removes the empty lines and tells apart the repeated names. */
+    private fun tidiedPeople(from: State): State {
+        val b = from.bill ?: return from
+        var out = b
+        var message: Message? = null
+        for (p in b.people) if (p.name.isBlank()) {
+            if (b.lines.any { p.id in it.shares }) message = Message.PersonGone(beforeErasing[p.id] ?: words.person.fill(""))
+            out = out.without(p.id)
+        }
+        val seen = mutableSetOf<String>()
+        out = out.copy(people = out.people.map { p ->
+            var name = p.name.trim()
+            var n = 2
+            while (!seen.add(name.lowercase())) name = "${p.name.trim()} ${n++}"
+            p.copy(name = name)
+        })
+        if (out == b) return from
+        val before = from.with(b.copy(people = b.people.map { p -> if (p.name.isBlank()) p.copy(name = beforeErasing[p.id] ?: p.name) else p }))
+        return from.with(out).let { if (message != null) it.saying(message, before) else it }
+    }
+
+    fun tidyPeople() { if (state.screen == Screen.Names) set(tidiedPeople(state)) }
+
+    private fun hasPerson(name: String, b: Bill = bill) = b.people.any { it.name.trim().equals(name, ignoreCase = true) }
+    private fun Bill.adding(name: String) = copy(people = people + Person(nextId, name), nextId = nextId + 1)
+
+    private fun people(change: (State) -> State) {
+        val tidy = tidiedPeople(state.copy(undo = null))
+        val next = change(tidy)
+        set(if (next.undo == null && tidy.undo != null) next.copy(undo = tidy.undo) else next)
+    }
+
+    private fun State.withoutPeople(ids: List<Int>): State {
+        val b = checkNotNull(bill)
+        val named = ids.firstOrNull { id -> b.lines.any { id in it.shares } }?.let { id -> b.people.first { it.id == id }.name }
+        val next = with(ids.fold(b) { acc, id -> acc.without(id) })
+        return if (named != null) next.saying(Message.PersonGone(named), this) else next
+    }
+
+    fun togglePerson(name: String) = people { s ->
+        val old = s.bill!!.people.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (old != null) s.withoutPeople(listOf(old.id)) else s.with(s.bill.adding(name))
+    }
+
+    fun removePerson(id: Int) = people { s -> if (s.bill!!.people.any { it.id == id }) s.withoutPeople(listOf(id)) else s }
+
+    val allFromLastTime get() = state.recents.last.all { hasPerson(it) }
+
+    fun toggleLastTime() {
+        val all = allFromLastTime
+        people { s ->
+            val b = s.bill!!
+            if (all) s.withoutPeople(b.people.filter { p -> s.recents.last.any { it.equals(p.name, ignoreCase = true) } }.map { it.id })
+            else s.with(s.recents.last.fold(b) { acc, n -> if (hasPerson(n, acc)) acc else acc.adding(n) })
+        }
+    }
+
+    private fun unnamed(b: Bill): String {
+        var n = b.people.size + 1
+        while (hasPerson(words.person.fill("$n"), b)) n++
+        return words.person.fill("$n")
+    }
+
+    fun addUnnamed() = people { s -> s.with(s.bill!!.adding(unnamed(s.bill))) }
+
+    /** Completes what was being written on line [id] with a recent name. */
+    fun completePerson(id: Int, name: String) {
+        typePerson(id, name)
+        set(tidiedPeople(state).copy(focus = Focus.NextPerson))
+    }
+
+    fun forget(name: String) = set(state.copy(recents = state.recents.without(name)).saying(Message.RecentGone(name)))
+
+    private fun Recents.with(b: Bill): Recents {
+        val automatic = Regex(Regex.escape(words.person).replace("%s", "\\E\\d+\\Q"))
+        return used(b.people.map { it.name }.filter { !automatic.matches(it) })
+    }
+
+    fun startPicking() {
+        val tidy = tidiedPeople(state)
+        val b = checkNotNull(tidy.bill)
+        if (b.people.isEmpty()) return set(tidy)
+        set(tidy.with(b.copy(step = Step.PICK, turn = 0)).copy(recents = tidy.recents.with(b)).at(Screen.Pick(0)))
+    }
+
+    /** Adds someone to a finished bill. */
+    fun addLate(name: String) {
+        val b = bill
+        val clean = name.trim().take(24)
+        var n = 2
+        var unique = clean
+        while (unique.isNotEmpty() && hasPerson(unique)) unique = "$clean ${n++}"
+        val next = b.adding(unique.ifEmpty { unnamed(b) })
+        set(state.with(next).copy(recents = state.recents.with(next)).at(Screen.Pick(next.people.lastIndex, amending = true)))
+    }
+
+    // What each one took
+
+    private val picking get() = state.screen as Screen.Pick
+    private val picker get() = bill.people[picking.index].id
+
+    fun has(line: Line, person: Int) = person in bill.sharesOf(line)
+    fun hasAll(person: Int) = bill.lines.all { has(it, person) }
+
+    /** What belonged to everyone becomes one share each, to be able to change one. */
+    private fun Line.opened() = if (everyone) copy(everyone = false, rest = null, shares = bill.people.associate { it.id to 1 }) else copy(rest = null)
+
+    fun toggle(line: Int) = picker.let { me ->
+        edit { b -> b.edit(line) { l -> l.opened().let { it.copy(shares = if (me in it.shares) it.shares - me else it.shares + (me to 1)) } } }
+    }
+
+    fun moreShares(line: Int, more: Int) = picker.let { me ->
+        edit { b -> b.edit(line) { l -> l.opened().let { it.copy(shares = it.shares + (me to ((it.shares[me] ?: 1) + more).coerceIn(1, 99))) } } }
+    }
+
+    fun toggleAll() {
+        val me = picker
+        val all = hasAll(me)
+        val next = bill.copy(lines = bill.lines.map { l ->
+            when {
+                l.everyone -> l
+                all -> l.copy(shares = l.shares - me, rest = null)
+                me in l.shares -> l
+                else -> l.copy(shares = l.shares + (me to 1), rest = null)
+            }
+        })
+        set(state.with(next).saying(if (all) Message.AllUnmarked else Message.AllMarked))
+    }
+
+    /** The last person before this one with something marked. */
+    val previous: Person? get() = bill.people.take(picking.index).lastOrNull { hasProducts(it.id) }
+    val sameAsPrevious: Boolean
+        get() = previous?.let { p -> hasProducts(picker) && bill.lines.all { it.shares[p.id] == it.shares[picker] } } == true
+
+    fun copyPrevious() {
+        val from = previous ?: return
+        val me = picker
+        val same = sameAsPrevious
+        val next = bill.copy(lines = bill.lines.map { l ->
+            val shares = l.shares - me + if (same) emptyMap() else l.shares[from.id]?.let { mapOf(me to it) }.orEmpty()
+            if (shares == l.shares) l else l.copy(shares = shares, rest = null)
+        })
+        set(state.with(next).saying(if (same) Message.CopyRemoved else Message.Copied(from.name)))
+    }
+
+    fun pickDone() {
+        val (index, amending) = picking
+        when {
+            amending -> set(state.at(Screen.Summary))
+            index < bill.people.lastIndex -> set(state.with(bill.copy(turn = index + 1)).at(Screen.Pick(index + 1)))
+            Split(bill).pendingLines.isNotEmpty() -> set(state.with(bill.copy(step = Step.REST)).at(Screen.Rest()))
+            else -> toSummary()
+        }
+    }
+
+    fun pickerLeaves() {
+        val me = picker
+        val name = bill.people[picking.index].name
+        val before = state
+        set(state.with(bill.without(me)).at(Screen.Summary).copy(expanded = null).saying(Message.PersonGone(name), before))
+    }
+
+    // What is left
+
+    fun giveTo(line: Int, person: Int?) = edit { b ->
+        b.edit(line) { l ->
+            val now = l.rest.orEmpty()
+            l.copy(rest = if (person == null) emptyList() else if (person in now) now - person else b.people.map { it.id }.filter { it in now || it == person })
+        }
+    }
+
+    fun shareRest() = toSummary()
+
+    private fun toSummary() {
+        val screen = state.screen
+        val again = screen is Screen.Rest && screen.fromBill
+        if (!again && !bill.adSeen && !adsRemoved()) set(state.at(Screen.Ad(screen, AD_SECONDS))) else showBill()
+    }
+
+    fun adSecond() {
+        val ad = state.screen as? Screen.Ad ?: return
+        if (ad.seconds > 0) state = state.copy(screen = ad.copy(seconds = ad.seconds - 1))
+    }
+
+    fun adDone() {
+        if ((state.screen as? Screen.Ad)?.seconds == 0 || adsRemoved()) showBill()
+    }
+
+    private fun showBill() {
+        val seen = bill.adSeen || state.screen is Screen.Ad
+        val pending = Split(bill).pendingLines.mapTo(mutableSetOf()) { it.id }
+        val next = bill.copy(
+            step = Step.DONE, adSeen = seen,
+            lines = bill.lines.map { l ->
+                val rest = l.rest.orEmpty()
+                if (l.id !in pending) l else if (rest.isEmpty()) l.copy(everyone = true, rest = rest) else l.copy(shares = rest.associateWith { 1 }, rest = rest)
+            },
+        )
+        set(state.with(next).at(Screen.Summary))
+    }
+
+    // The bill
+
+    fun expand(person: Int) = set(state.copy(expanded = person.takeIf { it != state.expanded }, undo = null))
+    fun correct(person: Int) = set(state.at(Screen.Pick(bill.people.indexOfFirst { it.id == person }, amending = true)))
+    fun sharePending() = set(state.at(Screen.Rest(fromBill = true)))
+    fun addPerson() = set(state.at(Screen.AddPerson))
+    fun rename() { state = state.copy(overlay = null, focus = Focus.BillName, undo = null) }
+    fun amend() = set(state.at(Screen.Review(amending = true)))
+
+    fun duplicate() {
+        val before = state.copy(overlay = null)
+        val now = clock()
+        val copy = bill.copy(id = maxOf(now, state.bills.maxOf { it.id } + 1), name = words.copyOf.fill(bill.name), date = now)
+        val next = state.copy(bills = listOf(copy) + state.bills)
+        set(next.at(Screen.Home).copy(bill = null, opened = false, expanded = null).saying(Message.Duplicated, before))
+    }
+
+    fun delete() {
+        val before = state.copy(overlay = null)
+        val next = state.copy(bills = state.bills.filter { it.id != bill.id })
+        set(next.at(Screen.Home).copy(bill = null, opened = false, expanded = null).saying(Message.BillsGone(1), before))
+    }
+
+    fun tipPercent(hundredths: Int) = edit { it.copy(tip = Tip(hundredths)) }
+    fun tipPercent(text: String) = tipPercent(parsePercent(text))
+    fun tipAmount(text: String) = edit { it.copy(tip = Tip(fixed = maxOf(0, money.parse(text)))) }
+    fun tipTotal(text: String) = tipTotal(money.parse(text))
+    private fun tipTotal(total: Long) = edit { it.copy(tip = Tip(fixed = Split(it).tipFor(total))) }
+    fun tipRoundUp() = tipTotal(money.roundedUp(Split(bill).total))
+
+    fun hasService(b: Bill) = b.charges.any { it.amount > 0 && SERVICE.containsMatchIn(it.name.lowercase()) }
+
+    // Settings
+
+    private fun settings(new: Settings) { set(state.copy(settings = new, undo = null)); saveSettings(new) }
+    fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
+    fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
+    fun eraseAll() = home(state.copy(bills = emptyList(), recents = Recents()))
+
+    /** Ads were just removed: nothing to wait for. */
+    fun adsGone() { if (state.screen is Screen.Ad) showBill() else if (state.overlay == Overlay.RemoveAds) show(null) }
+
+    // Back
+
+    val canGoBack get() = state.overlay != null || state.selected != null || state.query != null || state.screen != Screen.Home
+
+    /** To the previous step, keeping everything. */
+    fun back() {
+        val s = state
+        when {
+            s.overlay is Overlay.NoTotal -> set(s.copy(overlay = null, waiting = null, waitingPhotos = emptyList()))
+            s.overlay != null -> show(null)
+            s.selected != null || s.query != null -> closeTop()
+            else -> when (val screen = s.screen) {
+                Screen.Home -> {}
+                Screen.Settings -> home()
+                is Screen.Camera -> if (screen.rest) set(s.at(Screen.Camera()).copy(overlay = Overlay.NoTotal)) else leaveCamera()
+                is Screen.Review -> tidied(s).let { t ->
+                    if (screen.amending) { if (t.bill!!.lines.isEmpty()) set(t) else set(t.at(Screen.Summary)) }
+                    else if (s.resumed || t.bill!!.source == Source.HAND) home(t)
+                    else set(t.at(Screen.Camera()))
+                }
+                Screen.Names -> tidiedPeople(s).let { t -> if (s.resumed) home(t) else set(t.with(t.bill!!.copy(step = Step.REVIEW)).at(Screen.Review())) }
+                is Screen.Pick -> when {
+                    screen.amending -> set(s.at(Screen.Summary))
+                    s.resumed -> home()
+                    screen.index > 0 -> set(s.with(bill.copy(turn = screen.index - 1)).at(Screen.Pick(screen.index - 1)))
+                    else -> set(s.with(bill.copy(step = Step.NAMES)).at(Screen.Names))
+                }
+                is Screen.Rest -> when {
+                    screen.fromBill -> set(s.at(Screen.Summary))
+                    s.resumed -> home()
+                    else -> lastPerson(bill)
+                }
+                is Screen.Ad -> set(s.at(screen.from))
+                Screen.AddPerson -> set(s.at(Screen.Summary))
+                Screen.Summary -> tidied(s).let { t -> if (s.opened) home(t) else beforeSummary(t) }
+            }
+        }
+    }
+
+    private fun lastPerson(b: Bill) = set(state.with(b.copy(step = Step.PICK, turn = b.people.lastIndex)).at(Screen.Pick(b.people.lastIndex)).copy(expanded = null))
+
+    /** Back to what was left, remembering what was chosen there, or to the last person. */
+    private fun beforeSummary(from: State) {
+        val b = from.bill!!
+        val reopened = b.copy(lines = b.lines.map { l -> if (l.rest == null) l else l.copy(everyone = false, shares = emptyMap()) })
+        if (Split(reopened).pendingLines.isEmpty()) return lastPerson(reopened)
+        set(from.with(reopened.copy(step = Step.REST)).at(Screen.Rest()).copy(expanded = null))
+    }
+
+    /** What was read is only kept if something was done with it. */
+    private fun leaveCamera() {
+        val b = state.bill
+        val untouched = b != null && b.people.isEmpty() && b.lines.none { it.nameByHand || it.amountByHand } && b.charges.none { it.nameByHand || it.amountByHand }
+        home(if (untouched) state.copy(bills = state.bills.filter { it.id != b.id }) else state)
+    }
+
+    companion object {
+        const val AD_SECONDS = 5
+        private val SERVICE = Regex("servi[czç]|gratuity|propina|gorjeta|coperto|cubierto|couvert|\\btip\\b")
+    }
+}
+
+internal fun String.fill(value: String) = replace("%s", value)
+
+/** Without accents or capitals, to compare. */
+fun plain(text: String): String = buildString {
+    for (c in text.lowercase()) append(when (c) {
+        'á', 'à', 'â', 'ä', 'ã', 'å' -> 'a'
+        'é', 'è', 'ê', 'ë' -> 'e'
+        'í', 'ì', 'î', 'ï' -> 'i'
+        'ó', 'ò', 'ô', 'ö', 'õ' -> 'o'
+        'ú', 'ù', 'û', 'ü' -> 'u'
+        'ñ' -> 'n'
+        'ç' -> 'c'
+        else -> c
+    })
+}

@@ -1,0 +1,424 @@
+package es.soutullo.blitter
+
+import es.soutullo.blitter.app.App
+import es.soutullo.blitter.app.Focus
+import es.soutullo.blitter.app.Overlay
+import es.soutullo.blitter.app.Photo
+import es.soutullo.blitter.app.Screen
+import es.soutullo.blitter.app.State
+import es.soutullo.blitter.app.Words
+import es.soutullo.blitter.data.Recents
+import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.Split
+import es.soutullo.blitter.model.Step
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AppTest {
+    private val saved = mutableMapOf<Long, Bill>()
+    private var recents = Recents(listOf("Yo", "Brais"), listOf("Yo", "Brais", "Carme", "Elena"))
+    private var noAds = true
+    private var time = 1_000L
+
+    private fun app() = App({ time++ }, { euro }, { euro }, { "24/12/2026" }, { noAds }, { bills, gone, names ->
+        bills.forEach { saved[it.id] = it }
+        saved.keys -= gone.toSet()
+        if (names != null) recents = names
+    }).apply {
+        words = Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %")
+        load(emptyList(), recents, state.settings)
+    }
+
+    private val App.bill get() = assertNotNull(state.bill)
+    private val App.line get() = { name: String -> bill.lines.first { it.product == name }.id }
+    private val App.people get() = bill.people.map { it.name }
+
+    private val receipt = arrayOf("CASA PEPA", "2 Pulpo | 33,00", "Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
+    private fun App.photo(vararg lines: String = receipt) = apply { newBill(); photoTaken(Photo("a.jpg", page(*lines))) }
+    private fun App.named(vararg names: String = arrayOf("Ana", "Brais", "Carme")) = apply { photo(); reviewDone(); names.forEach { typePerson(bill.nextId, it) } }
+    private fun App.picking(vararg names: String = arrayOf("Ana", "Brais", "Carme")) = apply { named(*names); startPicking() }
+
+    /** Pulpo for Ana and Brais, bread for nobody and wine for Carme. */
+    private fun App.picked() = apply { picking(); toggle(line("Pulpo")); pickDone(); toggle(line("Pulpo")); pickDone(); toggle(line("Vino")); pickDone() }
+    private fun App.finished() = apply { picked(); shareRest() }
+
+    @Test
+    fun fromThePhotoToTheBill() = with(app()) {
+        photo()
+        assertEquals(Screen.Review(fresh = true), state.screen)
+        assertEquals("CASA PEPA", bill.name)
+        assertTrue(bill.balanced)
+        reviewDone()
+        assertEquals(Screen.Names, state.screen)
+        listOf("Ana", "Brais", "Carme").forEach { typePerson(bill.nextId, it) }
+        startPicking()
+        assertEquals(listOf("Ana", "Brais", "Carme"), state.recents.last)
+        toggle(line("Pulpo")); moreShares(line("Pulpo"), 1); pickDone()
+        toggle(line("Pulpo")); pickDone()
+        toggle(line("Vino")); pickDone()
+        assertEquals(Screen.Rest(), state.screen)
+        shareRest()
+        assertEquals(Screen.Summary, state.screen)
+        assertEquals(listOf(2_350L, 1_250, 1_350), Split(bill).pays.values.toList())
+        finish()
+        assertEquals(Step.DONE, saved.values.single().step)
+        assertEquals(Screen.Home, state.screen)
+    }
+
+    @Test
+    fun askingAboutTheTotal() = with(app()) {
+        photo("Uno | 1,00", "Dos | 2,00")
+        assertEquals(Overlay.NoTotal, state.overlay)
+        photoOfTheRest()
+        photoTaken(Photo("b.jpg", page("Dos | 2,00", "Tres | 3,00", "Total | 6,00")))
+        assertEquals(3, bill.lines.size)
+        assertEquals(listOf("a.jpg", "b.jpg"), bill.photos)
+        assertTrue(bill.balanced)
+        photo("Hola")
+        assertEquals(Overlay.NoProducts, state.overlay)
+        back()
+        photo("Uno | 1,00")
+        photoIsComplete()
+        assertNull(bill.readTotal)
+    }
+
+    @Test
+    fun theCameraWaitsForTwoEqualReadings() = with(app()) {
+        newBill()
+        assertFalse(found(page(*receipt)))
+        assertFalse(found(page("Uno | 1,00", "Total | 1,00")))
+        assertFalse(found(page(*receipt)))
+        assertTrue(found(page(*receipt)))
+    }
+
+    @Test
+    fun backKeepsEverything() = with(app()) {
+        finished()
+        val done = bill
+        back()
+        assertEquals(Screen.Rest(), state.screen)
+        giveTo(line("Pan"), bill.people[2].id)
+        back()
+        assertEquals(Screen.Pick(2), state.screen)
+        back(); back(); back()
+        assertEquals(Screen.Names, state.screen)
+        typePerson(bill.nextId, "Diego")
+        back()
+        assertEquals(Screen.Review(), state.screen)
+        amountLine(line("Vino"), "15")
+        reviewDone(); startPicking()
+        repeat(4) { pickDone() }
+        shareRest()
+        assertEquals(done.lines.map { it.shares }.take(1), bill.lines.map { it.shares }.take(1))
+        assertEquals(4_500 + 450 + 300 - 0L, Split(bill).total)
+        assertEquals(listOf(1_650L, 1_650, 1_950, 0), Split(bill).pays.values.toList())
+        back()
+        assertEquals(listOf(bill.people[2].id), bill.line(line("Pan"))?.rest)
+    }
+
+    @Test
+    fun leavingAndResuming() = with(app()) {
+        picking(); toggle(line("Pulpo")); pickDone()
+        val id = bill.id
+        val other = app().apply { load(saved.values.toList(), this@AppTest.recents, state.settings); open(id) }
+        assertEquals(Screen.Pick(1), other.state.screen)
+        assertTrue(other.has(other.bill.lines[0], other.bill.people[0].id))
+        other.back()
+        assertEquals(Screen.Home, other.state.screen)
+        other.open(id); other.pickDone(); other.back()
+        assertEquals(Screen.Pick(1), other.state.screen)
+    }
+
+    @Test
+    fun aFinishedBillGoesBackHome() = with(app()) {
+        finished(); finish(); open(saved.keys.single())
+        assertTrue(state.opened)
+        correct(bill.people[0].id); back()
+        assertEquals(Screen.Summary, state.screen)
+        back()
+        assertEquals(Screen.Home, state.screen)
+    }
+
+    @Test
+    fun retakingThePhoto() = with(app()) {
+        photo(); back()
+        assertEquals(Screen.Camera(), state.screen)
+        back()
+        assertTrue(saved.isEmpty())
+        photo(); nameLine(bill.lines[0].id, "Polbo"); back()
+        photoTaken(Photo("b.jpg", page(*receipt)))
+        assertEquals("2 Pulpo", bill.lines[0].name)
+        assertEquals(1, saved.size)
+        nameLine(bill.lines[0].id, "Polbo"); back(); back()
+        assertEquals("Polbo", saved.values.single().lines[0].name)
+    }
+
+    @Test
+    fun writingByHand() = with(app()) {
+        newBill(); byHand()
+        assertEquals(Focus.Name(1), state.focus)
+        assertTrue(saved.isEmpty())
+        nameLine(bill.nextId, "Pan"); amountLine(bill.lines[0].id, "1.50")
+        nameLine(bill.nextId, "Vale"); amountLine(bill.lines[1].id, "-10")
+        amountLine(bill.nextId, "20")
+        reviewDone()
+        assertEquals(listOf("Pan", "Producto"), bill.lines.map { it.name })
+        assertEquals("Vale" to -1_000L, bill.charges.single().let { it.name to it.amount })
+        assertEquals("Cuenta del 24/12/2026", bill.name)
+        back(); back()
+        assertEquals(Screen.Home, state.screen)
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun charges() = with(app()) {
+        photo(); addCharge(true)
+        val id = bill.charges.single().id
+        assertEquals(Focus.Amount(id), state.focus)
+        amountCharge(id, "4")
+        assertEquals(-400, bill.charges.single().amount)
+        chargeAsPercent(id, true); amountCharge(id, "10")
+        assertEquals("Descuento 10 %" to -495L, bill.charges.single().let { it.name to it.amount })
+        amountLine(line("Pan"), "14,50")
+        assertEquals(-595, bill.charges.single().amount)
+        chargeAsPercent(id, false)
+        assertEquals("Descuento", bill.charges.single().name)
+        tidyReview()
+        assertTrue(bill.charges.isEmpty())
+    }
+
+    @Test
+    fun correctingWhatWasRead() = with(app()) {
+        photo("Uno | 1,00", "Dos | 2,00", "Total | 5,00")
+        goToDoubt()
+        assertEquals(Focus.ReadTotal, state.focus)
+        amountLine(line("Dos"), "4")
+        assertTrue(bill.balanced && bill.lines[1].amountByHand && !bill.lines[0].amountByHand)
+        deleteLine(line("Uno"))
+        assertFalse(bill.balanced)
+        undo()
+        assertTrue(bill.balanced)
+    }
+
+    @Test
+    fun names() = with(app()) {
+        photo(); reviewDone()
+        val first = bill.nextId
+        typePerson(first, "A"); typePerson(first, ""); tidyPeople()
+        assertTrue(people.isEmpty())
+        toggleLastTime()
+        assertEquals(listOf("Yo", "Brais"), people)
+        togglePerson("Brais"); togglePerson("Elena"); addUnnamed()
+        assertEquals(listOf("Yo", "Elena", "Persona 3"), people)
+        typePerson(bill.nextId, "elena "); tidyPeople()
+        assertEquals("elena 2", people.last())
+        completePerson(bill.nextId, "Carme")
+        assertEquals(5, people.size)
+        forget("Carme")
+        assertFalse("Carme" in state.recents.all)
+        undo()
+        assertTrue("Carme" in state.recents.all)
+        startPicking()
+        assertFalse("Persona 3" in state.recents.all)
+    }
+
+    @Test
+    fun removingSomeoneWithProducts() = with(app()) {
+        picking(); toggleAll(); back()
+        val before = bill.people
+        typePerson(bill.people[0].id, ""); tidyPeople()
+        assertEquals(listOf("Brais", "Carme"), people)
+        undo()
+        assertEquals(before, bill.people)
+        assertTrue(bill.lines.all { it.taken })
+    }
+
+    @Test
+    fun quickMarks() = with(app()) {
+        picking()
+        assertNull(previous)
+        toggle(line("Pulpo")); moreShares(line("Pulpo"), 1); pickDone()
+        assertEquals("Ana", previous?.name)
+        toggle(line("Vino")); copyPrevious()
+        assertTrue(sameAsPrevious)
+        assertEquals(mapOf(1 to 2, 2 to 2).values.toList(), bill.lines[0].shares.values.toList())
+        assertTrue(bill.lines[2].shares.isEmpty())
+        undo()
+        assertEquals(1, bill.lines[2].shares.size)
+        toggleAll()
+        assertTrue(hasAll(bill.people[1].id))
+        toggleAll()
+        assertTrue(bill.lines.none { bill.people[1].id in it.shares })
+    }
+
+    @Test
+    fun whatIsLeft() = with(app()) {
+        picked()
+        assertEquals(Screen.Rest(), state.screen)
+        giveTo(line("Pan"), bill.people[2].id); giveTo(line("Pan"), bill.people[0].id)
+        assertEquals(listOf(bill.people[0].id, bill.people[2].id), bill.line(line("Pan"))?.rest)
+        shareRest()
+        assertEquals(listOf(1_875L, 1_650, 1_425), Split(bill).pays.values.toList())
+        // Whoever comes later also shares what belongs to everyone, but not this.
+        addLate("Yo")
+        assertEquals(0, Split(bill).pays.values.last())
+        toggle(line("Pan"))
+        assertEquals(150, Split(bill).pays.values.last())
+        pickDone()
+        assertEquals(Screen.Summary, state.screen)
+    }
+
+    @Test
+    fun changingWhatWasForEveryone() = with(app()) {
+        finished()
+        addLate("Diego")
+        assertEquals(112, Split(bill).pays.values.last())
+        assertTrue(has(bill.lines[1], bill.people.last().id))
+        toggle(line("Pan")); pickDone()
+        assertEquals(3, bill.lines[1].shares.size)
+        assertEquals(0, Split(bill).pending)
+        correct(bill.people[2].id); pickerLeaves()
+        assertEquals(1_200, Split(bill).pending)
+        sharePending(); shareRest()
+        assertEquals(0, Split(bill).pending)
+        assertEquals(Screen.Summary, state.screen)
+        undo()
+    }
+
+    @Test
+    fun tips() = with(app()) {
+        finished()
+        tipPercent("12,5")
+        assertEquals(619, Split(bill).tip)
+        tipAmount("5")
+        assertEquals(5_450, Split(bill).total)
+        tipRoundUp()
+        assertEquals(5_500, Split(bill).total)
+        tipTotal("20")
+        assertEquals(4_950, Split(bill).total)
+        defaultTip("10")
+        photo("Uno | 10,00", "Total | 10,00"); reviewDone()
+        assertEquals(1_000, bill.tip.percent)
+        photo("Uno | 10,00", "Service charge | 1,00", "Total | 11,00"); reviewDone()
+        assertEquals(0, bill.tip.percent)
+    }
+
+    @Test
+    fun theAd() = with(app()) {
+        noAds = false
+        picked(); shareRest()
+        assertEquals(Screen.Ad(Screen.Rest(), 5), state.screen)
+        adDone()
+        assertTrue(state.screen is Screen.Ad)
+        back()
+        assertEquals(Screen.Rest(), state.screen)
+        shareRest(); repeat(9) { adSecond() }; adDone()
+        assertEquals(Screen.Summary, state.screen)
+        back(); shareRest()
+        assertEquals(Screen.Summary, state.screen)
+        val other = app().picked()
+        other.shareRest(); noAds = true; other.adsGone()
+        assertEquals(Screen.Summary, other.state.screen)
+    }
+
+    @Test
+    fun billsAtHome() = with(app()) {
+        finished(); duplicate()
+        assertEquals(listOf("Copia de CASA PEPA", "CASA PEPA"), state.bills.map { it.name })
+        undo()
+        assertEquals(1, saved.size)
+        assertEquals(Screen.Summary, state.screen)
+        delete()
+        assertTrue(saved.isEmpty())
+        undo()
+        assertEquals(1, saved.size)
+        finish(); photo("Uno | 1,00", "Total | 1,00"); reviewDone(); back(); back(); back()
+        search(); search("casa")
+        assertEquals(1, foundBills.size)
+        closeTop()
+        state.bills.forEach { select(it.id) }
+        deleteSelected()
+        assertTrue(saved.isEmpty())
+        undo()
+        eraseAll()
+        assertTrue(saved.isEmpty() && recents.all.isEmpty())
+    }
+
+    /** Touches everything at random: it must not crash, and the amounts must always add up. */
+    @Test
+    fun anythingInAnyOrder() {
+        val texts = listOf("", "5", "-3", "Pan", "2 Vino", "12,50", "Ana", "Yo", " ")
+        repeat(300) { seed ->
+            val r = Random(seed)
+            val app = app().apply { if (seed % 3 == 0) noAds = false }
+            fun <T> List<T>.any() = if (isEmpty()) null else this[r.nextInt(size)]
+            repeat(300) {
+                app.step(r, texts.any()!!) { it.any() }
+                app.state.bill?.let { b ->
+                    val split = Split(b)
+                    if (b.lines.all { it.amount >= 0 }) assertEquals(split.total, split.pays.values.sum(), "seed $seed")
+                    assertEquals(b.productsTotal, split.subtotal + split.pending)
+                    val ids = b.lines.map { it.id } + b.charges.map { it.id } + b.people.map { it.id }
+                    assertEquals(ids.distinct(), ids)
+                    assertTrue(ids.all { it < b.nextId })
+                }
+                assertEquals(app.state.bills.associateBy { it.id }, saved.toMap(), "seed $seed")
+            }
+            saved.clear(); noAds = true
+        }
+    }
+
+    private fun App.step(r: Random, text: String, any: (List<Int>) -> Int?) {
+        if (r.nextInt(12) == 0) return back()
+        if (r.nextInt(12) == 0) return undo()
+        when (val o = state.overlay) {
+            Overlay.NoTotal -> return if (r.nextBoolean()) photoOfTheRest() else photoIsComplete()
+            is Overlay.WhoTook -> { giveTo(o.line, any(bill.people.map { it.id } + -1).takeIf { it != -1 }); if (r.nextBoolean()) show(null); return }
+            null -> {}
+            else -> return show(null)
+        }
+        when (state.screen) {
+            Screen.Home -> when (r.nextInt(8)) {
+                0 -> search(text); 1 -> state.bills.firstOrNull()?.let { select(it.id) }; 2 -> deleteSelected(); 3 -> settings(); 4, 5 -> newBill()
+                else -> state.bills.getOrNull(r.nextInt(3))?.let { if (state.selected == null) open(it.id) }
+            }
+            is Screen.Camera -> if (r.nextInt(4) == 0) byHand() else photoTaken(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")), Photo("a", page("Uno | 1,00", "Vale | -0,50"))).let { it[r.nextInt(it.size)] })
+            is Screen.Review -> {
+                val line = any(bill.lines.map { it.id } + bill.nextId)!!
+                val charge = any(bill.charges.map { it.id })
+                when (r.nextInt(12)) {
+                    0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(r.nextBoolean()); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
+                    9 -> if (charge != null) when (r.nextInt(4)) { 0 -> amountCharge(charge, text); 1 -> nameCharge(charge, text); 2 -> chargeAsPercent(charge, r.nextBoolean()); else -> deleteCharge(charge) }
+                    else -> reviewDone()
+                }
+            }
+            Screen.Names -> when (r.nextInt(9)) {
+                0, 1 -> typePerson(any(bill.people.map { it.id } + bill.nextId)!!, text); 2 -> tidyPeople(); 3 -> toggleLastTime(); 4 -> togglePerson("Elena"); 5 -> addUnnamed()
+                6 -> any(bill.people.map { it.id })?.let { removePerson(it) }; 7 -> completePerson(bill.nextId, "Carme"); else -> startPicking()
+            }
+            is Screen.Pick -> {
+                val line = any(bill.lines.map { it.id })
+                when (r.nextInt(9)) {
+                    0, 1, 2 -> line?.let { toggle(it) }; 3 -> line?.let { id -> if (has(bill.line(id)!!, bill.people[(state.screen as Screen.Pick).index].id)) moreShares(id, if (r.nextBoolean()) 1 else -1) }
+                    4 -> toggleAll(); 5 -> copyPrevious(); 6 -> if ((state.screen as Screen.Pick).amending && bill.people.size > 1) pickerLeaves(); else -> pickDone()
+                }
+            }
+            is Screen.Rest -> Split(bill).pendingLines.firstOrNull().let { if (it != null && r.nextBoolean()) show(Overlay.WhoTook(it.id)) else shareRest() }
+            is Screen.Ad -> { adSecond(); adDone() }
+            Screen.Summary -> when (r.nextInt(12)) {
+                0 -> any(bill.people.map { it.id })?.let { correct(it) }; 1 -> sharePending(); 2 -> addPerson(); 3 -> amend(); 4 -> duplicate(); 5 -> delete(); 6 -> tipAmount(text); 7 -> tipTotal(text)
+                8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it) }; else -> finish()
+            }
+            Screen.AddPerson -> addLate(text)
+            Screen.Settings -> if (r.nextInt(20) == 0) eraseAll() else defaultTip(text)
+        }
+    }
+
+    @Test
+    fun theStateStartsAtHome() = assertEquals(Screen.Home, State().screen)
+}

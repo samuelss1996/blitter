@@ -1,0 +1,160 @@
+package es.soutullo.blitter.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import es.soutullo.blitter.app.App
+import es.soutullo.blitter.app.Overlay
+import es.soutullo.blitter.app.Platform
+import es.soutullo.blitter.app.Screen
+import es.soutullo.blitter.app.Theme
+import es.soutullo.blitter.model.percentText
+import es.soutullo.blitter.res.*
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun AdScreen(app: App, platform: Platform) {
+    val seconds = (app.state.screen as? Screen.Ad)?.seconds ?: return
+    LaunchedEffect(seconds) { if (seconds > 0) { delay(1000); app.adSecond() } }
+    LaunchedEffect(platform.shop.adsRemoved) { if (platform.shop.adsRemoved) app.adsGone() }
+    Page(
+        header = { TopBar(app) },
+        footer = {
+            Footer(app, line = false) {
+                Link(stringResource(Res.string.remove_ads_and_wait), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { platform.shop.refresh(); app.show(Overlay.RemoveAds) }
+                MainButton(if (seconds > 0) stringResource(Res.string.see_bill_in, seconds) else stringResource(Res.string.see_bill), enabled = seconds == 0) { app.adDone() }
+            }
+        },
+        over = { if (app.state.overlay == Overlay.RemoveAds) ShopSheet(app, platform) },
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Say(stringResource(Res.string.ad_help), Modifier.padding(horizontal = 20.dp), color = colors.faded, align = TextAlign.Center)
+            platform.Ad(Modifier.size(300.dp, 250.dp))
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ShopSheet(app: App, platform: Platform) {
+    val shop = platform.shop
+    val removed = shop.adsRemoved
+    Sheet(stringResource(if (removed) Res.string.support else Res.string.remove_ads), { app.show(null) }, ticket = false) {
+        Say(stringResource(if (removed) Res.string.support_help else Res.string.remove_ads_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+        val offers = shop.offers
+        if (offers.isEmpty()) Say(stringResource(Res.string.no_offers), Modifier.fillMaxWidth().padding(vertical = 16.dp), align = TextAlign.Center)
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (offer in offers) Row(
+                Modifier.fillMaxWidth().tap { shop.buy(offer) }.border(1.5.dp, colors.lightDash, Soft).heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) { Say(offer.name, Modifier.weight(1f), weight = FontWeight.Medium); Say(offer.price, size = 14.5f, color = colors.faded) }
+        }
+        Link(stringResource(Res.string.not_now), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+    }
+}
+
+@Composable
+fun SettingsScreen(app: App, platform: Platform) {
+    val s = app.state
+    val shop = platform.shop
+    LaunchedEffect(Unit) { shop.refresh() }
+    Page(
+        header = {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 18.dp, top = 8.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
+                Say(stringResource(Res.string.settings), Modifier.semantics { heading() }, 22f, weight = FontWeight.Bold)
+            }
+        },
+        over = {
+            when (s.overlay) {
+                Overlay.RemoveAds -> ShopSheet(app, platform)
+                Overlay.Theme -> Sheet(stringResource(Res.string.theme), { app.show(null) }, ticket = false) {
+                    Column { for (t in Theme.entries) ThemeOption(t, s.settings.theme == t) { app.theme(t) } }
+                    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+                }
+                Overlay.EraseAll -> Sheet(stringResource(Res.string.erase_title), { app.show(null) }, ticket = false) {
+                    Say(pluralStringResource(Res.plurals.erase_message, s.bills.size, s.bills.size), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                    MainButton(stringResource(Res.string.erase_all)) { app.eraseAll() }
+                    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+                }
+                else -> {}
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp)) {
+            DefaultTip(app)
+            Option(stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
+            if (shop.adsRemoved) Option(stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
+            else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
+            Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { platform.writeToDeveloper() }
+            if (platform.hasPrivacyPolicy) Option(stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
+            if (s.bills.isNotEmpty()) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
+            Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
+        }
+    }
+}
+
+private fun nameOf(theme: Theme) = when (theme) { Theme.SYSTEM -> Res.string.theme_system; Theme.LIGHT -> Res.string.theme_light; Theme.DARK -> Res.string.theme_dark }
+
+@Composable
+private fun DefaultTip(app: App) {
+    var on by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val tip = app.state.settings.defaultTip
+    Row(Modifier.fillMaxWidth().line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Say(stringResource(Res.string.default_tip), size = 16.5f, weight = FontWeight.SemiBold)
+            Say(stringResource(Res.string.default_tip_help), size = 14f, color = colors.faded)
+        }
+        Field(
+            app.percent(tip), app::defaultTip, LocalLetters.current.plain(17f, colors.pen, FontWeight.SemiBold).copy(textAlign = TextAlign.End), stringResource(Res.string.default_tip),
+            Modifier.width(76.dp).height(48.dp).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
+            action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = { on = it },
+        )
+    }
+}
+
+@Composable private fun Modifier.line() = solidLine(colors.hairline, 1.dp)
+
+@Composable
+private fun Option(name: String, help: String = "", action: () -> Unit) = Column(
+    Modifier.fillMaxWidth().tap(action = action).line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+) { Say(name, size = 16.5f, weight = FontWeight.SemiBold); if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded) }
+
+@Composable
+private fun ThemeOption(theme: Theme, on: Boolean, action: () -> Unit) = Row(
+    Modifier.fillMaxWidth().tap(role = Role.RadioButton, action = action).heightIn(min = 52.dp).semantics { selected = on }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) colors.pen else colors.faded, CircleShape))
+    Say(stringResource(nameOf(theme)), size = 16.5f)
+}

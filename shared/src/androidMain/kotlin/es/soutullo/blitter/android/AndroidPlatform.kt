@@ -1,0 +1,130 @@
+package es.soutullo.blitter.android
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings.Global
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import es.soutullo.blitter.app.Platform
+import es.soutullo.blitter.app.Settings
+import es.soutullo.blitter.app.Theme
+import es.soutullo.blitter.model.Money
+import java.io.File
+import java.lang.ref.WeakReference
+import java.text.DecimalFormat
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Currency
+import java.util.Date
+import java.util.Locale
+
+class AndroidPlatform(private val context: Context, override val version: String, private val adUnit: String) : Platform {
+    private var currentActivity = WeakReference<Activity>(null)
+    var activity: Activity?
+        get() = currentActivity.get()
+        set(value) { currentActivity = WeakReference(value) }
+
+    private val preferences = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+    override val photos = PhotoFiles(context)
+    override val camera = AndroidCamera(photos, TextReader())
+    override val shop = PlayShop(context, preferences) { activity }
+
+    // Money and dates
+
+    override val localMoney get() = moneyOf(null)
+    override fun money(code: String) = moneyOf(code)
+
+    private fun moneyOf(code: String?): Money {
+        val locale = Locale.getDefault(Locale.Category.FORMAT)
+        val format = NumberFormat.getCurrencyInstance(locale) as DecimalFormat
+        val currency = code?.let { runCatching { Currency.getInstance(it) }.getOrNull() }
+            // A language without a country has no currency.
+            ?: runCatching { Currency.getInstance(locale) }.getOrNull() ?: Currency.getInstance("USD")
+        val pattern = format.toPattern().substringBefore(';')
+        val sign = pattern.indexOf('¤')
+        val number = pattern.indexOfFirst { it == '#' || it == '0' }
+        val decimal = if (format.decimalFormatSymbols.monetaryDecimalSeparator == ',') ',' else '.'
+        val group = format.decimalFormatSymbols.groupingSeparator.takeIf { it != decimal } ?: if (decimal == ',') '.' else ','
+        return Money(currency.currencyCode, currency.getSymbol(locale), currency.defaultFractionDigits.coerceIn(0, 3), decimal, group, sign in 0 until number, pattern.any { it.isWhitespace() || it == '\u00a0' })
+    }
+
+    override fun now() = System.currentTimeMillis()
+    override fun shortDate(date: Long): String = DateFormat.getDateFormat(context).format(Date(date)).let { short ->
+        // Some countries write the year with two digits, which looks like a price in the name of a bill.
+        runCatching { SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "ddMMyyyy"), Locale.getDefault()).format(Date(date)) }.getOrDefault(short)
+    }
+
+    override fun dayAndMonth(date: Long): String {
+        val year = { d: Long -> Calendar.getInstance().apply { timeInMillis = d }.get(Calendar.YEAR) }
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), if (year(date) == year(now())) "dMMM" else "dMMMyyyy")
+        return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(date))
+    }
+
+    override fun time(date: Long): String = DateFormat.getTimeFormat(context).format(Date(date))
+    override fun isToday(date: Long) = DateUtils.isToday(date)
+
+    // Settings
+
+    override fun loadSettings(): Settings {
+        val tip = if (preferences.contains(TIP)) preferences.getInt(TIP, 0)
+        // Versions 1 and 2 kept a whole percentage.
+        else runCatching { preferences.getInt(OLD_TIP, 0) * 100 }.getOrDefault(0)
+        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM)
+    }
+
+    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).apply()
+
+    // Other apps
+
+    override fun share(image: ImageBitmap, title: String) {
+        val folder = File(context.cacheDir, "images").apply { mkdirs() }
+        folder.listFiles()?.filter { it.lastModified() < now() - DateUtils.DAY_IN_MILLIS }?.forEach { it.delete() }
+        val name = title.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(40).ifEmpty { "Blitter" }
+        val file = File(folder, "$name.png")
+        file.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(context.contentResolver, title, uri)
+        start(Intent.createChooser(send, null))
+    }
+
+    override fun writeToDeveloper() = start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$DEVELOPER?subject=" + Uri.encode("Blitter $version"))))
+    override val hasPrivacyPolicy = PRIVACY.isNotEmpty()
+    override fun openPrivacyPolicy() = start(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY)))
+
+    private fun start(intent: Intent) {
+        try { (activity ?: context).startActivity(if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent) } catch (_: ActivityNotFoundException) { }
+    }
+
+    // Compose
+
+    @Composable override fun Ad(modifier: Modifier) = AdBox(adUnit, modifier)
+    @Composable override fun OnBack(enabled: Boolean, action: () -> Unit) = BackHandler(enabled, action)
+    @Composable override fun reducedMotion(): Boolean {
+        val resolver = LocalContext.current.contentResolver
+        return remember { Global.getFloat(resolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    }
+
+    private companion object {
+        const val TIP = "default_tip"
+        const val OLD_TIP = "preference_default_tip_percent"
+        const val THEME = "theme"
+        const val DEVELOPER = "samuelsoutullosobral@gmail.com"
+        const val PRIVACY = ""
+    }
+}

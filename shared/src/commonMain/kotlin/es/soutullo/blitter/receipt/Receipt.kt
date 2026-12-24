@@ -1,0 +1,54 @@
+package es.soutullo.blitter.receipt
+
+/** One word read in a photo. Coordinates are fractions of the width and the height. */
+data class Word(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val confidence: Float = 1f)
+
+/** What was read in a photo. [ratio] is its height divided by its width. */
+data class Page(val words: List<Word>, val ratio: Float)
+
+data class ReadItem(
+    val name: String,
+    val amount: Long,
+    val left: Float, val top: Float, val right: Float, val bottom: Float,
+    val photo: Int = 0,
+    val nameDoubt: Boolean = false,
+    val amountDoubt: Boolean = false,
+)
+
+enum class ChargeKind { TAX, SERVICE, DISCOUNT }
+
+data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
+
+data class Receipt(val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?) {
+    val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
+    val balanced get() = items.isNotEmpty() && total != null && total == sum
+
+    /** Adds the photo of the rest of a long receipt, skipping the products that are in both. */
+    fun plus(next: Receipt): Receipt {
+        val photo = (items + charges.map { it.item }).maxOfOrNull { it.photo + 1 } ?: 0
+        val repeated = (minOf(items.size, next.items.size) downTo 1).firstOrNull { n ->
+            items.takeLast(n).zip(next.items.take(n)).all { (a, b) -> a.amount == b.amount && similar(a.name, b.name) }
+        } ?: 0
+        return Receipt(
+            name ?: next.name,
+            items + next.items.drop(repeated).map { it.copy(photo = photo) },
+            charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
+                next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
+            next.total ?: total,
+        )
+    }
+}
+
+/** At least two thirds of the letters match, to accept small reading errors. */
+internal fun similar(a: String, b: String): Boolean {
+    val x = a.lowercase().filter { it.isLetterOrDigit() }
+    val y = b.lowercase().filter { it.isLetterOrDigit() }
+    if (x.isEmpty() || y.isEmpty()) return x == y
+    var row = IntArray(y.length + 1)
+    for (i in x.indices) {
+        val next = IntArray(y.length + 1)
+        for (j in y.indices) next[j + 1] = if (x[i] == y[j]) row[j] + 1 else maxOf(row[j + 1], next[j])
+        row = next
+    }
+    return row[y.length] * 3 >= maxOf(x.length, y.length) * 2
+}
