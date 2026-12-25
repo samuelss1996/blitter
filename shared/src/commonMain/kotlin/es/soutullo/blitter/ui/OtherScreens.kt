@@ -221,7 +221,7 @@ private fun Setting(icon: Icon, name: String, modifier: Modifier = Modifier, hel
         Drawing(icon, color = color)
         Column(Modifier.weight(1f)) {
             Name(name)
-            Folding(helping, below = true) { Say(help, Modifier.padding(top = 1.dp), 14f, colors.faded) }
+            FoldingWhole(helping) { Say(help, Modifier.padding(top = 1.dp), 14f, colors.faded) }
         }
         end()
     }
