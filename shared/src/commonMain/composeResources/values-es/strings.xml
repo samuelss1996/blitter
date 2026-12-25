@@ -135,7 +135,6 @@
     <string name="remove_ads_summary">Pagas una vez, lo que quieras</string>
     <string name="remove_ads_help">Elige cuánto. Cualquier opción los quita para siempre.</string>
     <string name="support">Apoyar Blitter</string>
-    <string name="support_summary">Ya no tienes anuncios. ¡Gracias!</string>
     <string name="support_help">Es solo un apoyo: no añade nada.</string>
     <string name="not_now">Ahora no</string>
     <string name="purchase_done">Hecho. ¡Sin anuncios!</string>
@@ -169,6 +168,9 @@
     <string name="round_to">Redondear a %1$s</string>
     <string name="tip_has_service">El ticket ya lleva servicio</string>
     <string name="tip_base">El porcentaje va sobre %1$s, sin contar descuentos ni impuestos.</string>
+    <string name="new_bills">Cuentas nuevas</string>
+    <string name="the_app">Aplicación</string>
+    <string name="your_data">Tus datos</string>
     <string name="default_tip">Propina habitual</string>
     <string name="default_tip_help">Se añade sola, salvo si el ticket ya lleva servicio</string>
     <string name="currency">Moneda</string>
@@ -180,9 +182,7 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="vibration">Vibración</string>
-    <string name="vibration_help">Al marcar y al leer un ticket</string>
     <string name="contact">Contacto</string>
-    <string name="contact_help">Fallos, ideas o dudas</string>
     <string name="privacy">Política de privacidad</string>
     <string name="trash">Papelera</string>
     <string name="empty_trash">Vaciar</string>
@@ -193,7 +193,6 @@
     <string name="delete_for_ever">Eliminar para siempre</string>
     <string name="restored">Cuenta recuperada</string>
     <string name="erase">Borrar datos de la app</string>
-    <string name="erase_help">Incluye todas las cuentas y nombres recientes</string>
     <string name="erase_title">¿Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
     <string name="erase_message">Se borran todas las cuentas, las de la papelera y los nombres recientes. No se puede deshacer.</string>
@@ -213,10 +212,6 @@
     <plurals name="chosen">
         <item quantity="one">%1$d elegida</item>
         <item quantity="other">%1$d elegidas</item>
-    </plurals>
-    <plurals name="trash_help">
-        <item quantity="one">Cuentas eliminadas en el último día</item>
-        <item quantity="other">Cuentas eliminadas en los últimos %1$d días</item>
     </plurals>
     <plurals name="days_left">
         <item quantity="one">Queda %1$d día</item>

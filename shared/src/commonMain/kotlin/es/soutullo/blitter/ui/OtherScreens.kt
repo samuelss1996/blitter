@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,7 +55,6 @@ import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -102,6 +104,7 @@ fun SettingsScreen(app: App, platform: Platform) {
     LaunchedEffect(Unit) { shop.refresh() }
     Page(
         stringResource(Res.string.settings),
+        background = colors.desk,
         header = {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 18.dp, top = 8.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
@@ -131,18 +134,30 @@ fun SettingsScreen(app: App, platform: Platform) {
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp)) {
-            DefaultTip(app)
-            Option(Icon.COIN, stringResource(Res.string.currency), (if (s.settings.currency == null) stringResource(Res.string.currency_system) else currencyName(platform, app.usualMoney)) + " (${app.usualMoney.symbol})") { app.chooseCurrency() }
-            Option(Icon.MOON, stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
-            if (platform.canVibrate) Vibration(s.settings.vibration, app::vibration)
-            if (shop.adsRemoved) Option(Icon.HEART, stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
-            else Option(Icon.NO_ADS, stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
-            Option(Icon.MAIL, stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
-            if (platform.hasPrivacyPolicy) Option(Icon.SHIELD, stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
-            Option(Icon.BIN, stringResource(Res.string.trash), pluralStringResource(Res.plurals.trash_help, App.DAYS_IN_TRASH, App.DAYS_IN_TRASH)) { app.trash() }
-            if (app.hasData) Option(Icon.ERASER, stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
-            Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
+            if (!shop.adsRemoved) Card { RemoveAds { app.show(Overlay.RemoveAds) } }
+            Group(
+                stringResource(Res.string.new_bills),
+                { DefaultTip(app) },
+                { Option(Icon.COIN, stringResource(Res.string.currency), "${currencyName(platform, app.usualMoney)} (${app.usualMoney.symbol})") { app.chooseCurrency() } },
+            )
+            Group(
+                stringResource(Res.string.the_app),
+                { Option(Icon.MOON, stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) } },
+                if (platform.canVibrate) ({ Vibration(s.settings.vibration, app::vibration) }) else null,
+            )
+            Group(
+                stringResource(Res.string.your_data),
+                { Option(Icon.BIN, stringResource(Res.string.trash)) { app.trash() } },
+                if (app.hasData) ({ Option(Icon.ERASER, stringResource(Res.string.erase)) { app.show(Overlay.EraseAll) } }) else null,
+            )
+            Group(
+                "Blitter",
+                if (shop.adsRemoved) ({ Option(Icon.HEART, stringResource(Res.string.support)) { app.show(Overlay.RemoveAds) } }) else null,
+                { Option(Icon.MAIL, stringResource(Res.string.contact)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) } },
+                if (platform.hasPrivacyPolicy) ({ Option(Icon.SHIELD, stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() } }) else null,
+            )
+            Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 20.dp), 14f, colors.faded, align = TextAlign.Center)
         }
     }
 }
@@ -157,7 +172,7 @@ private fun DefaultTip(app: App) {
     var on by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val tip = app.state.settings.defaultTip
-    Setting(Icon.TIP, stringResource(Res.string.default_tip), stringResource(Res.string.default_tip_help)) {
+    Setting(Icon.TIP, stringResource(Res.string.default_tip), help = if (on) stringResource(Res.string.default_tip_help) else "") {
         Field(
             app.percent(tip), app::defaultTip, LocalLetters.current.plain(17f, colors.pen, FontWeight.SemiBold).copy(textAlign = TextAlign.End), stringResource(Res.string.default_tip),
             Modifier.width(grown(76.dp)).height(tall(48.dp, 22f)).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
@@ -166,17 +181,45 @@ private fun DefaultTip(app: App) {
     }
 }
 
-@Composable private fun Modifier.line() = solidLine(colors.hairline, 1.dp)
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(colors.ticket, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), content = content)
+
+/** A card with a title and a line between its rows. The ones that are null are not there. */
+@Composable
+private fun Group(title: String, vararg rows: (@Composable () -> Unit)?) {
+    Say(title, Modifier.padding(start = 4.dp, top = 18.dp, bottom = 7.dp).semantics { heading() }, 14f, colors.faded, FontWeight.SemiBold)
+    Card {
+        rows.filterNotNull().forEachIndexed { i, row ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+            row()
+        }
+    }
+}
 
 @Composable
-private fun Option(icon: Icon, name: String, help: String = "", action: () -> Unit) = Setting(icon, name, help, Modifier.tap(action = action))
+private fun RemoveAds(action: () -> Unit) =
+    Setting(Icon.NO_ADS, stringResource(Res.string.remove_ads), Modifier.tap(action = action), stringResource(Res.string.remove_ads_summary), colors.pen) { Drawing(Icon.RIGHT, size = 20.dp, color = colors.faded) }
 
+/** The [value] goes on the right or, with big letters, below. */
 @Composable
-private fun Setting(icon: Icon, name: String, help: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().then(modifier).line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+private fun Option(icon: Icon, name: String, value: String = "", action: () -> Unit) {
+    val below = bigLetters()
+    Row(Modifier.fillMaxWidth().tap(action = action).heightIn(min = 54.dp).padding(vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Drawing(icon, color = colors.faded)
+        if (below) Column { Name(name); if (value.isNotEmpty()) Value(value) }
+        else { Name(name); if (value.isNotEmpty()) Value(value, Modifier.weight(1f), TextAlign.End) }
+    }
+}
+
+@Composable private fun Name(text: String) = Say(text, size = 16.5f, weight = FontWeight.SemiBold)
+@Composable private fun Value(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Unspecified) = Say(text, modifier, 15.5f, colors.pen, FontWeight.Medium, align = align)
+
+@Composable
+private fun Setting(icon: Icon, name: String, modifier: Modifier = Modifier, help: String = "", color: Color = colors.faded, end: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 54.dp).padding(vertical = if (help.isEmpty() && !bigLetters()) 2.dp else 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Drawing(icon, color = color)
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            Say(name, size = 16.5f, weight = FontWeight.SemiBold)
+            Name(name)
             if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded)
         }
         end()
@@ -187,7 +230,7 @@ private fun Setting(icon: Icon, name: String, help: String, modifier: Modifier =
 private fun Vibration(on: Boolean, change: (Boolean) -> Unit) {
     val feel = LocalHapticFeedback.current
     Setting(
-        Icon.VIBRATION, stringResource(Res.string.vibration), stringResource(Res.string.vibration_help),
+        Icon.VIBRATION, stringResource(Res.string.vibration),
         Modifier.tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.ToggleOn) }.semantics { toggleableState = ToggleableState(on) },
     ) { Switch(on) }
 }
