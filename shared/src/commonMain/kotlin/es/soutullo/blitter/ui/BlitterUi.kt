@@ -21,11 +21,10 @@ import org.jetbrains.compose.resources.stringResource
 /** The whole app. */
 @Composable
 fun BlitterUi(app: App, platform: Platform) {
-    val words = Words(
+    app.speak(Words(
         stringResource(Res.string.word_me), stringResource(Res.string.word_person), stringResource(Res.string.word_product), stringResource(Res.string.word_discount),
         stringResource(Res.string.word_service), stringResource(Res.string.word_tax), stringResource(Res.string.word_bill_from), stringResource(Res.string.word_copy_of), stringResource(Res.string.word_percent),
-    )
-    app.words = words
+    ))
     val density = LocalDensity.current
     BlitterTheme(app.state.settings.theme, platform.reducedMotion()) {
         // Beyond this size amounts and names do not fit in the same line.

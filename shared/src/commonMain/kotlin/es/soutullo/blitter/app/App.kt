@@ -44,8 +44,8 @@ class App(
     var state by mutableStateOf(initial)
         private set
 
-    /** Set by the screens before anything else, in the language of the phone. */
     var words = Words("Me", "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%")
+        private set
 
     private val bill get() = checkNotNull(state.bill)
     private val localMoney get() = localMoneyOf()
@@ -67,6 +67,17 @@ class App(
     fun load(bills: List<Bill>, recents: Recents, settings: Settings, openBill: Long? = null) {
         state = state.copy(bills = bills, recents = recents, settings = settings)
         if (openBill != null && state.bill == null) open(openBill)
+    }
+
+    /** The screens call it before anything else. The user is called in the language of the phone, also in what was already saved. */
+    fun speak(new: Words) {
+        if (words == new) return
+        words = new
+        fun Bill.translated() = if (people.none { it.isMe && it.name != new.me }) this else copy(people = people.map { if (it.isMe) it.copy(name = new.me) else it })
+        val bills = state.bills.map { it.translated() }
+        val bill = state.bill?.translated()
+        val recents = state.recents.calling(new.me)
+        if (bills != state.bills || bill != state.bill || recents != state.recents) set(state.copy(bills = bills, bill = bill, recents = recents, undo = null))
     }
 
     /** Puts [bill] as the open one, and in the list once it has something. */
@@ -548,7 +559,7 @@ class App(
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
     fun eraseAll() {
-        home(state.copy(bills = emptyList(), recents = Recents(all = listOf(words.me))))
+        home(state.copy(bills = emptyList(), recents = Recents(all = listOf(words.me), me = words.me)))
         erased()
     }
 
