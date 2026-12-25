@@ -33,6 +33,7 @@ import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Settings
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.model.Money
+import es.soutullo.blitter.model.foreignSymbol
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -81,11 +82,25 @@ class AndroidPlatform(private val context: Context, override val version: String
         return Money(currency.currencyCode, symbol, currency.defaultFractionDigits.coerceIn(0, 3), decimal, group, first, spaced)
     }
 
-    /** "£" better than "GBP", which is how each country writes the ones of the others. */
+    /** Its short symbol, unless the one of the phone is written the same. */
     private fun symbolOf(currency: Currency, locale: Locale): String {
         val symbol = currency.getSymbol(locale)
-        if (symbol != currency.currencyCode || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return symbol
-        val short = IcuCurrency.getInstance(symbol).getName(ULocale.forLocale(locale), IcuCurrency.NARROW_SYMBOL_NAME, null)
+        val local = runCatching { Currency.getInstance(locale) }.getOrNull()
+        if (currency == local) return symbol
+        return foreignSymbol(currency.currencyCode, symbol, shortSymbol(currency, locale), local?.let { setOf(it.getSymbol(locale), shortSymbol(it, locale)) }.orEmpty())
+    }
+
+    /** "$" for all the dollars. */
+    private fun shortSymbol(currency: Currency, locale: Locale): String {
+        val symbol = currency.getSymbol(locale)
+        val code = currency.currencyCode
+        val short = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            IcuCurrency.getInstance(code).getName(ULocale.forLocale(locale), IcuCurrency.NARROW_SYMBOL_NAME, null)
+        } else {
+            // As its own country writes it. The code of a currency starts with the one of the country.
+            IcuCurrency.getInstance(code).getSymbol(ULocale.addLikelySubtags(ULocale("und_" + code.take(2))))
+                .takeIf { it.any { c -> c.category == CharCategory.CURRENCY_SYMBOL } } ?: symbol
+        }
         // Letters that are written from right to left would change the order of the amount.
         return short.takeIf { it.isNotBlank() && it.none { c -> c.directionality in RIGHT_TO_LEFT } } ?: symbol
     }

@@ -66,6 +66,12 @@ data class Money(
     }
 }
 
+/**
+ * How to write a currency that is not the one of the phone. The [short] symbol is the one in its receipts: "$" and not "US$".
+ * But where the [local] currency is written the same, it has to be told apart.
+ */
+fun foreignSymbol(code: String, long: String, short: String, local: Set<String>) = listOf(short, long).firstOrNull { it !in local } ?: code
+
 fun pow10(n: Int): Long { var v = 1L; repeat(n) { v *= 10 }; return v }
 
 /** 1250 is "12,5". */
