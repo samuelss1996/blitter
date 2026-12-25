@@ -25,8 +25,8 @@
     <string name="search_none">Nenhuma conta tem esse nome</string>
     <string name="settings">Configurações</string>
     <string name="new_bill">Nova conta</string>
-    <string name="first_title">Tire uma foto da nota</string>
-    <string name="first_help">Que apareça inteira, do primeiro produto ao total</string>
+    <string name="first_title">Ainda não há contas</string>
+    <string name="first_help">Tire uma foto da nota e marque o que cada um consumiu</string>
     <string name="today">Hoje, %1$s</string>
     <string name="missing_you">Falta você</string>
     <string name="missing_you_more">Falta você e mais %1$d</string>
@@ -92,6 +92,7 @@
     <string name="person_gone">%1$s fora da conta</string>
     <string name="you_gone">Você, fora da conta</string>
     <string name="recent_gone">%1$s fora dos recentes</string>
+    <string name="rounded">Valores arredondados</string>
     <string name="forget">Remover dos recentes</string>
     <string name="took_title">O que %1$s pediu?</string>
     <string name="took_title_you">O que você pediu?</string>
@@ -165,6 +166,10 @@
     <string name="tip_base">A porcentagem é sobre %1$s, sem descontos nem impostos.</string>
     <string name="default_tip">Gorjeta habitual</string>
     <string name="default_tip_help">É adicionada sozinha, a não ser que a nota já tenha serviço</string>
+    <string name="currency">Moeda</string>
+    <string name="currency_system">Igual ao celular</string>
+    <string name="search_currency">Buscar moeda</string>
+    <string name="search_currency_none">Nenhuma moeda tem esse nome</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Igual ao celular</string>
     <string name="theme_light">Claro</string>

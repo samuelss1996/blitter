@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -92,10 +93,12 @@ fun SummaryScreen(app: App, platform: Platform) {
             }
         },
         over = {
-            when (s.overlay) {
-                Overlay.Tip -> TipSheet(app, bill, split)
-                Overlay.Menu -> Menu(app, bill)
-                else -> {}
+            OnTop(app) { seen, overlay ->
+                when (overlay) {
+                    Overlay.Tip -> TipSheet(seen, bill, split)
+                    Overlay.Menu -> Menu(seen, bill)
+                    else -> {}
+                }
             }
         },
     ) {
@@ -184,7 +187,8 @@ private fun Total(name: String, amount: String) = Row(Modifier.fillMaxWidth().he
 @Composable
 private fun BoxScope.Menu(app: App, bill: Bill) {
     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { app.show(null) } })
-    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxWidth(), Alignment.TopEnd) {
+    val shown = LocalShown.current
+    Box(Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = shown() }.windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxWidth(), Alignment.TopEnd) {
         Column(
             Modifier.padding(top = 56.dp, end = 12.dp).shadow(12.dp, RoundedCornerShape(8.dp)).background(if (colors.dark) colors.buttonOff else colors.paper, RoundedCornerShape(8.dp)).padding(vertical = 6.dp),
         ) {

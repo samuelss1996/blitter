@@ -42,19 +42,28 @@ class App(
     /** Everything was erased: also what is not in the [State]. */
     private val erased: () -> Unit = {},
     initial: State = State(),
+    /** Only to look at: nothing changes it. */
+    private val still: Boolean = false,
 ) {
-    var state by mutableStateOf(initial)
-        private set
+    private var current by mutableStateOf(initial)
+    var state: State
+        get() = current
+        private set(next) { if (!still) current = next }
 
     var words = Words("Me", "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%")
         private set
 
     private val bill get() = checkNotNull(state.bill)
-    private val localMoney get() = localMoneyOf()
-    val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: localMoney
+    /** The one for new bills. */
+    val usualMoney: Money get() = state.settings.currency?.let(moneyOf) ?: localMoneyOf()
+    val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: usualMoney
+
+    /** This app as it was in [state]: for a screen that is leaving. */
+    fun stillAt(state: State) = App(clock, moneyOf, localMoneyOf, dateText, adsRemoved, { _, _, _ -> }, initial = state, still = true).also { it.words = words; it.sight = sight }
 
     /** Every change goes through here, so it is saved. */
     private fun set(next: State) {
+        if (still) return
         val old = state
         state = next
         if (next.screen is Screen.Camera && (next.screen !== old.screen || next.overlay != old.overlay)) startReading()
@@ -169,12 +178,12 @@ class App(
         }
         failures = 0
         val now = scanner
-        val scan = now.see(ReceiptParser(localMoney.digits).parse(page))
+        val scan = now.see(ReceiptParser(money.digits).parse(page))
         sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else Sight.NOTHING
         return scan
     }
 
-    private fun understood(photo: Photo) = ReceiptParser(localMoney.digits).parse(photo.page).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
+    private fun understood(photo: Photo) = ReceiptParser(money.digits).parse(photo.page).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
 
     fun addsUp(photo: Photo?) = photo != null && understood(photo).balanced
 
@@ -190,7 +199,7 @@ class App(
     fun photoTaken(photo: Photo?) {
         val screen = state.screen as? Screen.Camera ?: return
         if (photo == null) return set(state.copy(overlay = Overlay.NotRead))
-        val read = ReceiptParser(localMoney.digits).parse(photo.page)
+        val read = ReceiptParser(money.digits).parse(photo.page)
         val all = if (screen.rest) withWaiting(read) else read
         val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
         when {
@@ -222,7 +231,7 @@ class App(
         val now = clock()
         // Coming back to take the photo again replaces what was read, but not what was done by hand.
         val id = state.bill?.takeIf { it.isUntouched }?.id ?: maxOf(now, (state.bills.maxOfOrNull { it.id } ?: 0) + 1)
-        return Bill(id, nameFor(now), now, localMoney.code, source)
+        return Bill(id, nameFor(now), now, money.code, source)
     }
 
     private fun nameFor(date: Long) = words.billFrom.fill(dateText(date))
@@ -307,6 +316,23 @@ class App(
             } + discounts.map { Charge(it.id, it.name.ifBlank { words.discount }, it.amount, kind = ChargeKind.DISCOUNT, nameByHand = it.nameByHand, amountByHand = it.amountByHand, area = it.area) },
         ).recalculated()
         return if (tidy == b) from else from.with(tidy)
+    }
+
+    fun chooseCurrency() = set(state.copy(screen = Screen.Currency(state.screen.let { if (it is Screen.Review) it.copy(fresh = false) else it }), overlay = null, focus = null, undo = null))
+
+    /** First the ones that are more likely. */
+    val likelyCurrencies get() = (listOf(usualMoney.code, localMoneyOf().code) + state.bills.map { it.currency }).distinct()
+
+    /** Null is the one of the phone, only for the usual one. */
+    fun currency(code: String?) {
+        val from = (state.screen as? Screen.Currency)?.from ?: return
+        val back = state.copy(screen = from)
+        if (from == Screen.Settings) return settings(state.settings.copy(currency = code), back)
+        if (code == null || code == bill.currency) return set(back)
+        val (old, new) = money to moneyOf(code)
+        val next = bill.inCurrency(code, old.changedTo(new))
+        val lost = next.inCurrency(bill.currency, new.changedTo(old)) != bill
+        set(back.with(next).let { if (lost) it.saying(Message.Rounded, back) else it })
     }
 
     /** When no field has the cursor. */
@@ -582,7 +608,7 @@ class App(
 
     // Settings
 
-    private fun settings(new: Settings) { set(state.copy(settings = new, undo = null)); saveSettings(new) }
+    private fun settings(new: Settings, from: State = state) { set(from.copy(settings = new, undo = null)); saveSettings(new) }
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
     fun eraseAll() {
@@ -607,6 +633,7 @@ class App(
             else -> when (val screen = s.screen) {
                 Screen.Home -> {}
                 Screen.Settings -> home()
+                is Screen.Currency -> set(s.copy(screen = screen.from))
                 is Screen.Camera -> if (screen.rest) set(s.at(Screen.Camera()).copy(overlay = Overlay.NoTotal)) else leaveCamera()
                 is Screen.Review -> tidied(s).let { t ->
                     if (screen.amending) { if (t.bill!!.lines.isEmpty()) set(t) else set(t.at(Screen.Summary)) }

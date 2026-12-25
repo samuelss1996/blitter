@@ -12,6 +12,9 @@ interface Platform {
     val version: String
     val localMoney: Money
     fun money(code: String): Money
+
+    /** The ones in use today, by name in the language of the phone. */
+    fun currencies(): List<Currency>
     fun now(): Long
 
     /** "24/12/2026", as written in the country of the phone. */
@@ -46,6 +49,8 @@ interface Platform {
     /** Whether the system asks for fewer animations. */
     @Composable fun reducedMotion(): Boolean
 }
+
+class Currency(val code: String, val name: String, val symbol: String)
 
 /** A photo already saved, with what was read in it. */
 class Photo(val name: String, val page: Page)

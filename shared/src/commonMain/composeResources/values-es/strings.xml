@@ -25,8 +25,8 @@
     <string name="search_none">Ninguna cuenta se llama así</string>
     <string name="settings">Ajustes</string>
     <string name="new_bill">Nueva cuenta</string>
-    <string name="first_title">Haz una foto al ticket</string>
-    <string name="first_help">Que se vea entero, del primer producto al total</string>
+    <string name="first_title">Aún no hay cuentas</string>
+    <string name="first_help">Haz una foto al ticket y marca qué tomó cada uno</string>
     <string name="today">Hoy, %1$s</string>
     <string name="missing_you">Faltas tú</string>
     <string name="missing_you_more">Faltas tú y %1$d más</string>
@@ -92,6 +92,7 @@
     <string name="person_gone">%1$s fuera de la cuenta</string>
     <string name="you_gone">Tú, fuera de la cuenta</string>
     <string name="recent_gone">%1$s fuera de recientes</string>
+    <string name="rounded">Importes redondeados</string>
     <string name="forget">Quitar de recientes</string>
     <string name="took_title">¿Qué tomó %1$s?</string>
     <string name="took_title_you">¿Qué tomaste tú?</string>
@@ -165,6 +166,10 @@
     <string name="tip_base">El porcentaje va sobre %1$s, sin contar descuentos ni impuestos.</string>
     <string name="default_tip">Propina habitual</string>
     <string name="default_tip_help">Se añade sola, salvo si el ticket ya lleva servicio</string>
+    <string name="currency">Moneda</string>
+    <string name="currency_system">Como el móvil</string>
+    <string name="search_currency">Buscar moneda</string>
+    <string name="search_currency_none">Ninguna moneda se llama así</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Como el móvil</string>
     <string name="theme_light">Claro</string>

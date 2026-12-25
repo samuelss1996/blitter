@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +37,7 @@ import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Screen
 import es.soutullo.blitter.app.Theme
+import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
@@ -57,7 +57,7 @@ fun AdScreen(app: App, platform: Platform) {
                 MainButton(if (seconds > 0) stringResource(Res.string.see_bill_in, seconds) else stringResource(Res.string.see_bill), enabled = seconds == 0) { app.adDone() }
             }
         },
-        over = { if (app.state.overlay == Overlay.RemoveAds) ShopSheet(app, platform) },
+        over = { OnTop(app) { seen, overlay -> if (overlay == Overlay.RemoveAds) ShopSheet(seen, platform) } },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Say(stringResource(Res.string.ad_help), Modifier.padding(horizontal = 20.dp), color = colors.faded, align = TextAlign.Center)
@@ -96,23 +96,27 @@ fun SettingsScreen(app: App, platform: Platform) {
             }
         },
         over = {
-            when (s.overlay) {
-                Overlay.RemoveAds -> ShopSheet(app, platform)
-                Overlay.Theme -> Sheet(stringResource(Res.string.theme), { app.show(null) }, ticket = false) {
-                    Column { for (t in Theme.entries) ThemeOption(t, s.settings.theme == t) { app.theme(t) } }
-                    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+            OnTop(app) { seen, overlay ->
+                when (overlay) {
+                    Overlay.RemoveAds -> ShopSheet(seen, platform)
+                    Overlay.Theme -> Sheet(stringResource(Res.string.theme), { seen.show(null) }, ticket = false) {
+                        Column { for (t in Theme.entries) ThemeOption(t, seen.state.settings.theme == t) { seen.theme(t) } }
+                        Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
+                    }
+                    Overlay.EraseAll -> Sheet(stringResource(Res.string.erase_title), { seen.show(null) }, ticket = false) {
+                        val count = seen.state.bills.size
+                        Say(pluralStringResource(Res.plurals.erase_message, count, count), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                        MainButton(stringResource(Res.string.erase_all)) { seen.eraseAll() }
+                        Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
+                    }
+                    else -> {}
                 }
-                Overlay.EraseAll -> Sheet(stringResource(Res.string.erase_title), { app.show(null) }, ticket = false) {
-                    Say(pluralStringResource(Res.plurals.erase_message, s.bills.size, s.bills.size), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
-                    MainButton(stringResource(Res.string.erase_all)) { app.eraseAll() }
-                    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
-                }
-                else -> {}
             }
         },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp)) {
             DefaultTip(app)
+            Option(stringResource(Res.string.currency), (if (s.settings.currency == null) stringResource(Res.string.currency_system) else currencyName(platform, app.usualMoney)) + " (${app.usualMoney.symbol})") { app.chooseCurrency() }
             Option(stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
             if (shop.adsRemoved) Option(stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
             else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
@@ -123,6 +127,9 @@ fun SettingsScreen(app: App, platform: Platform) {
         }
     }
 }
+
+@Composable
+private fun currencyName(platform: Platform, money: Money) = remember(money.code) { platform.currencies().firstOrNull { it.code == money.code }?.name ?: money.code }
 
 private fun nameOf(theme: Theme) = when (theme) { Theme.SYSTEM -> Res.string.theme_system; Theme.LIGHT -> Res.string.theme_light; Theme.DARK -> Res.string.theme_dark }
 
@@ -155,6 +162,6 @@ private fun Option(name: String, help: String = "", action: () -> Unit) = Column
 private fun ThemeOption(theme: Theme, on: Boolean, action: () -> Unit) = Row(
     Modifier.fillMaxWidth().tap(role = Role.RadioButton, action = action).heightIn(min = 52.dp).semantics { selected = on }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) colors.pen else colors.faded, CircleShape))
+    Radio(on)
     Say(stringResource(nameOf(theme)), size = 16.5f)
 }

@@ -6,7 +6,10 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.icu.util.Currency as IcuCurrency
+import android.icu.util.ULocale
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings.Global
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -30,6 +33,7 @@ import es.soutullo.blitter.model.Money
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
+import java.text.Collator
 import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -66,7 +70,29 @@ class AndroidPlatform(private val context: Context, override val version: String
         val number = pattern.indexOfFirst { it == '#' || it == '0' }
         val decimal = if (format.decimalFormatSymbols.monetaryDecimalSeparator == ',') ',' else '.'
         val group = format.decimalFormatSymbols.groupingSeparator.takeIf { it != decimal } ?: if (decimal == ',') '.' else ','
-        return Money(currency.currencyCode, currency.getSymbol(locale), currency.defaultFractionDigits.coerceIn(0, 3), decimal, group, sign in 0 until number, pattern.any { it.isWhitespace() || it == '\u00a0' })
+        val symbol = symbolOf(currency, locale)
+        val first = sign in 0 until number
+        // "CHF 12", also where it is "$12".
+        val spaced = pattern.any { it.isWhitespace() || it == '\u00a0' } || first && symbol.last().isLetter()
+        return Money(currency.currencyCode, symbol, currency.defaultFractionDigits.coerceIn(0, 3), decimal, group, first, spaced)
+    }
+
+    /** "£" better than "GBP", which is how each country writes the ones of the others. */
+    private fun symbolOf(currency: Currency, locale: Locale): String {
+        val symbol = currency.getSymbol(locale)
+        if (symbol != currency.currencyCode || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return symbol
+        val short = IcuCurrency.getInstance(symbol).getName(ULocale.forLocale(locale), IcuCurrency.NARROW_SYMBOL_NAME, null)
+        // Letters that are written from right to left would change the order of the amount.
+        return short.takeIf { it.isNotBlank() && it.none { c -> c.directionality in RIGHT_TO_LEFT } } ?: symbol
+    }
+
+    override fun currencies(): List<es.soutullo.blitter.app.Currency> {
+        val locale = Locale.getDefault(Locale.Category.FORMAT)
+        val today = Date()
+        val codes = Locale.getISOCountries().flatMapTo(mutableSetOf()) { IcuCurrency.getAvailableCurrencyCodes(ULocale("", it), today).orEmpty().asList() } + localMoney.code
+        return codes.mapNotNull { code -> runCatching { Currency.getInstance(code) }.getOrNull() }.map { c ->
+            es.soutullo.blitter.app.Currency(c.currencyCode, c.getDisplayName(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }, symbolOf(c, locale))
+        }.sortedWith(compareBy(Collator.getInstance()) { it.name })
     }
 
     override fun now() = System.currentTimeMillis()
@@ -90,10 +116,10 @@ class AndroidPlatform(private val context: Context, override val version: String
         val tip = if (preferences.contains(TIP)) preferences.getInt(TIP, 0)
         // Versions 1 and 2 kept a whole percentage.
         else runCatching { preferences.getInt(OLD_TIP, 0) * 100 }.getOrDefault(0)
-        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM)
+        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null))
     }
 
-    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).apply()
+    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).apply()
 
     // Other apps
 
@@ -137,6 +163,8 @@ class AndroidPlatform(private val context: Context, override val version: String
         const val TIP = "default_tip"
         const val OLD_TIP = "preference_default_tip_percent"
         const val THEME = "theme"
+        const val CURRENCY = "currency"
+        val RIGHT_TO_LEFT = setOf(CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC)
         const val DEVELOPER = "samuelsoutullosobral@gmail.com"
         const val PRIVACY = ""
     }

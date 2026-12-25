@@ -31,7 +31,8 @@ class AppTest {
     private var time = 1_000L
     private var erased = false
 
-    private fun app() = App({ time++ }, { euro }, { euro }, { "24/12/2026" }, { noAds }, { bills, gone, names ->
+    private val monies = listOf(euro, euro.copy(code = "JPY", symbol = "¥", digits = 0), euro.copy(code = "KWD", symbol = "KWD", digits = 3), euro.copy(code = "GBP", symbol = "£"))
+    private fun app() = App({ time++ }, { code -> monies.first { it.code == code } }, { euro }, { "24/12/2026" }, { noAds }, { bills, gone, names ->
         bills.forEach { saved[it.id] = it }
         saved.keys -= gone.toSet()
         if (names != null) recents = names
@@ -503,6 +504,78 @@ class AppTest {
         assertEquals(Recents(all = listOf("Yo"), me = "Yo"), recents)
     }
 
+    @Test
+    fun theCurrencyOfOneBill() = with(app()) {
+        photo()
+        deleteLine(line("Pan"))
+        addCharge(ChargeKind.DISCOUNT); val id = bill.charges.last().id; amountCharge(id, "1,25")
+        val before = bill
+        chooseCurrency()
+        back()
+        assertEquals(before, bill)
+        assertEquals(Screen.Review(), state.screen)
+        chooseCurrency()
+        currency("GBP")
+        assertEquals(before.copy(currency = "GBP"), bill)
+        assertEquals(null, state.undo)
+        // Without decimals it is rounded, and can be undone.
+        chooseCurrency()
+        currency("JPY")
+        assertEquals(listOf(33L, 12), bill.lines.map { it.amount })
+        assertEquals(-1L, bill.charges.single().amount)
+        assertEquals(50L, bill.readTotal)
+        assertEquals(Message.Rounded, state.undo?.message)
+        assertEquals(bill, saved[bill.id])
+        undo()
+        assertEquals(before.copy(currency = "GBP"), bill)
+        chooseCurrency()
+        currency("KWD")
+        assertEquals(listOf(33_000L, 12_000), bill.lines.map { it.amount })
+        assertEquals(null, state.undo)
+        chooseCurrency()
+        currency("EUR")
+        assertEquals(before, bill)
+        // The next bill has the usual one.
+        chooseCurrency(); currency("GBP"); back(); back()
+        photo()
+        assertEquals("EUR", bill.currency)
+    }
+
+    @Test
+    fun theUsualCurrency() = with(app()) {
+        settings(); chooseCurrency(); currency("JPY")
+        assertEquals(Screen.Settings, state.screen)
+        assertEquals("JPY", state.settings.currency)
+        back()
+        photo("Ramen | 980", "Gyoza | 450", "TOTAL | 1430")
+        assertEquals("JPY" to 1430L, bill.currency to bill.total)
+        // Taking the photo again keeps the one that was chosen.
+        chooseCurrency(); currency("KWD")
+        back()
+        photoTaken(Photo("b.jpg", page(*receipt)))
+        assertEquals("KWD", bill.currency)
+        assertEquals(49_500L, bill.total)
+        assertEquals(listOf("JPY", "EUR", "KWD"), likelyCurrencies)
+        back(); back()
+        settings(); chooseCurrency(); currency(null)
+        assertNull(state.settings.currency)
+        assertEquals("EUR", usualMoney.code)
+    }
+
+    /** What a screen that is leaving shows does not change, whatever is touched in it. */
+    @Test
+    fun howItWas() = with(app()) {
+        finished()
+        val before = state
+        val old = stillAt(before)
+        delete()
+        val now = state
+        with(old) { expand(1); duplicate(); delete(); back(); settings(); focusOn(Focus.BillName) }
+        assertEquals(before, old.state)
+        assertEquals(now, state)
+        assertEquals(state.bills.associateBy { it.id }, saved.toMap())
+    }
+
     /** Touches everything at random: it must not crash, and the amounts must always add up. */
     @Test
     fun anythingInAnyOrder() {
@@ -512,6 +585,12 @@ class AppTest {
             val app = app().apply { if (seed % 3 == 0) noAds = false }
             fun <T> List<T>.any() = if (isEmpty()) null else this[r.nextInt(size)]
             repeat(300) {
+                // A screen that is leaving does not answer.
+                val old = app.state
+                val still = app.stillAt(old)
+                val other = Random(seed + it)
+                still.step(other, texts.random(other)) { ids -> if (ids.isEmpty()) null else ids.random(other) }
+                assertTrue(still.state === old && app.state === old)
                 app.step(r, texts.any()!!) { it.any() }
                 app.state.bill?.let { b ->
                     val split = Split(b)
@@ -546,8 +625,8 @@ class AppTest {
             is Screen.Review -> {
                 val line = any(bill.lines.map { it.id } + bill.nextId)!!
                 val charge = any(bill.charges.map { it.id })
-                when (r.nextInt(12)) {
-                    0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(ChargeKind.entries.random(r)); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
+                when (r.nextInt(13)) {
+                    12 -> chooseCurrency(); 0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(ChargeKind.entries.random(r)); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
                     9 -> if (charge != null) when (r.nextInt(4)) { 0 -> amountCharge(charge, text); 1 -> nameCharge(charge, text); 2 -> chargeAsPercent(charge, r.nextBoolean()); else -> deleteCharge(charge) }
                     else -> reviewDone()
                 }
@@ -570,7 +649,8 @@ class AppTest {
                 8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it) }; else -> finish()
             }
             Screen.AddPerson -> addLate(text)
-            Screen.Settings -> if (r.nextInt(20) == 0) eraseAll() else defaultTip(text)
+            Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); else -> defaultTip(text) }
+            is Screen.Currency -> currency(monies.random(r).code)
         }
     }
 

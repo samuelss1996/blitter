@@ -166,7 +166,6 @@ private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int): String {
 fun RestScreen(app: App) {
     val bill = app.state.bill ?: return
     val pending = remember(bill) { Split(bill).pendingLines }
-    val overlay = app.state.overlay
     Page(
         header = {
             TopBar(app, stringResource(Res.string.last_step))
@@ -177,15 +176,17 @@ fun RestScreen(app: App) {
             Footer(app) { MainButton(stringResource(if (pending.any { !it.rest.isNullOrEmpty() }) Res.string.split_anyway else Res.string.share_all)) { app.shareRest() } }
         },
         over = {
-            val line = (overlay as? Overlay.WhoTook)?.let { bill.line(it.line) }
-            if (line != null) Sheet(stringResource(Res.string.whose, line.product), { app.show(null) }) {
-                val chosen = line.rest.orEmpty()
-                Choice(stringResource(Res.string.among_all), chosen.isEmpty(), stringResource(Res.string.among_all), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { app.giveTo(line.id, null) }
-                for (row in bill.people.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    for (p in row) Choice(p.name, p.id in chosen, p.name, Modifier.weight(1f).heightIn(min = 48.dp)) { app.giveTo(line.id, p.id) }
-                    repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+            OnTop(app) { seen, overlay ->
+                val line = (overlay as? Overlay.WhoTook)?.let { seen.state.bill?.line(it.line) }
+                if (line != null) Sheet(stringResource(Res.string.whose, line.product), { seen.show(null) }) {
+                    val chosen = line.rest.orEmpty()
+                    Choice(stringResource(Res.string.among_all), chosen.isEmpty(), stringResource(Res.string.among_all), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { seen.giveTo(line.id, null) }
+                    for (row in bill.people.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        for (p in row) Choice(p.name, p.id in chosen, p.name, Modifier.weight(1f).heightIn(min = 48.dp)) { seen.giveTo(line.id, p.id) }
+                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                    MainButton(stringResource(Res.string.done)) { seen.show(null) }
                 }
-                MainButton(stringResource(Res.string.done)) { app.show(null) }
             }
         },
     ) {
