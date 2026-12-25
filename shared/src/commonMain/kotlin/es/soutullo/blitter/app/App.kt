@@ -136,6 +136,25 @@ class App(
         set(state.copy(selected = if (id in now) now - id else now + id, undo = null))
     }
 
+    /** The finger holds the bill [from] and moves to another one. All those between them go like the first, over what was chosen [before]. */
+    fun selectBetween(from: Long, to: Long, before: Set<Long>) {
+        val ids = foundBills.map { it.id }
+        val (start, end) = listOf(ids.indexOf(from), ids.indexOf(to)).sorted()
+        if (start < 0) return
+        val between = ids.subList(start, end + 1).toSet()
+        val next = if (from in before) before - between else before + between
+        if (next != state.selected) set(state.copy(selected = next, undo = null))
+    }
+
+    /** All the ones in the list: with a search, only what was found. */
+    val allSelected get() = state.selected?.containsAll(foundBills.map { it.id }) == true
+
+    fun selectAll() {
+        val ids = foundBills.mapTo(mutableSetOf()) { it.id }
+        val now = state.selected.orEmpty()
+        set(state.copy(selected = if (allSelected) now - ids else now + ids, undo = null))
+    }
+
     fun deleteSelected() {
         val ids = state.selected.orEmpty()
         if (ids.isEmpty()) return
@@ -380,7 +399,9 @@ class App(
         if (b.lines.isEmpty()) return set(tidy)
         if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.at(Screen.Summary))
         val tip = if (b.tip.chosen) b.tip else if (b.hasService) Tip() else Tip(state.settings.defaultTip)
-        set(tidy.with(b.copy(step = Step.NAMES, tip = tip)).at(Screen.Names))
+        // The user is almost always one of them.
+        val named = if (b.people.isEmpty()) b.adding(words.me) else b
+        set(tidy.with(named.copy(step = Step.NAMES, tip = tip)).at(Screen.Names))
     }
 
     // People
@@ -639,6 +660,8 @@ class App(
     private fun settings(new: Settings, from: State = state) { set(from.copy(settings = new, undo = null)); saveSettings(new) }
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
+    fun vibration(on: Boolean) = settings(state.settings.copy(vibration = on))
+    val hasData get() = state.bills.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.equals(words.me, ignoreCase = true) }
     fun eraseAll() {
         home(state.copy(bills = emptyList(), recents = Recents(all = listOf(words.me), me = words.me)))
         erased()

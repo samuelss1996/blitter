@@ -3,6 +3,7 @@ package es.soutullo.blitter.app
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.receipt.Page
 import es.soutullo.blitter.receipt.Scan
@@ -51,6 +52,10 @@ interface Platform {
 
     /** While it is on the screen, the clock and the rest of the status bar are white. */
     @Composable fun WhiteStatusBar()
+
+    val canVibrate: Boolean
+    /** False if this is not one of the vibrations of the app. */
+    fun vibrate(type: HapticFeedbackType): Boolean
 
     /** Whether the system asks for fewer animations. */
     @Composable fun reducedMotion(): Boolean

@@ -48,10 +48,11 @@ class AppTest {
 
     private val receipt = arrayOf("CASA PEPA", "2 Pulpo | 33,00", "Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
     private fun App.photo(vararg lines: String = receipt) = apply { newBill(); photoTaken(Photo("a.jpg", page(*lines))) }
-    private fun App.named(vararg names: String = arrayOf("Ana", "Brais", "Carme")) = apply { photo(); reviewDone(); names.forEach { typePerson(bill.nextId, it) } }
+    private fun App.named(vararg names: String = arrayOf("Ana", "Brais", "Carme")) = apply { photo(); reviewDone(); removePerson(bill.people.single().id); names.forEach { typePerson(bill.nextId, it) } }
     private fun App.picking(vararg names: String = arrayOf("Ana", "Brais", "Carme")) = apply { named(*names); startPicking() }
 
     /** Pulpo for Ana and Brais, bread for nobody and wine for Carme. */
+    private fun App.finishLater() { while (state.screen != Screen.Home) back() }
     private fun App.picked() = apply { picking(); toggle(line("Pulpo")); pickDone(); toggle(line("Pulpo")); pickDone(); toggle(line("Vino")); pickDone() }
     private fun App.finished() = apply { picked(); shareRest() }
 
@@ -63,6 +64,7 @@ class AppTest {
         assertTrue(bill.balanced)
         reviewDone()
         assertEquals(Screen.Names, state.screen)
+        removePerson(bill.people.single().id)
         listOf("Ana", "Brais", "Carme").forEach { typePerson(bill.nextId, it) }
         startPicking()
         assertEquals(listOf("Ana", "Brais", "Carme"), state.recents.last)
@@ -308,7 +310,7 @@ class AppTest {
         photo(); reviewDone()
         val first = bill.nextId
         typePerson(first, "A"); typePerson(first, ""); tidyPeople()
-        assertTrue(people.isEmpty())
+        assertEquals(listOf("Yo"), people)
         toggleLastTime()
         assertEquals(listOf("Yo", "Brais"), people)
         togglePerson("Brais"); togglePerson("Elena"); addUnnamed()
@@ -415,10 +417,49 @@ class AppTest {
         assertEquals(1_500, bill.tip.percent)
     }
 
+    /** The user is already written, but only the first time and without making it something that has to be kept. */
+    @Test
+    fun theUserIsAlreadyThere() = with(app()) {
+        photo(); reviewDone()
+        assertTrue(bill.people.single().isMe && bill.isUntouched)
+        typePerson(bill.nextId, "Ana"); back(); reviewDone()
+        assertEquals(listOf("Yo", "Ana"), people)
+        assertFalse(bill.isUntouched)
+        removePerson(bill.people[0].id); back(); reviewDone()
+        assertEquals(listOf("Ana"), people)
+
+        photo(); reviewDone(); startPicking()
+        assertTrue(bill.isUntouched)
+        toggle(line("Pan"))
+        assertFalse(bill.isUntouched)
+    }
+
+    @Test
+    fun selectingMany() = with(app()) {
+        for (name in listOf("Uno", "Dos", "Tres", "Cuatro", "Cinco")) { photo("$name | 1,00", "Total | 1,00"); renameBill(name); reviewDone(); togglePerson("Ana"); finishLater() }
+        val ids = state.bills.map { it.id }
+        fun chosen() = ids.indices.filter { ids[it] in state.selected.orEmpty() }
+        select(ids[1])
+        selectBetween(ids[1], ids[3], emptySet()); assertEquals(listOf(1, 2, 3), chosen())
+        selectBetween(ids[1], ids[2], emptySet()); assertEquals(listOf(1, 2), chosen())
+        selectBetween(ids[1], ids[0], emptySet()); assertEquals(listOf(0, 1), chosen())
+        // From one that was already chosen, they are left out.
+        val before = ids.toSet()
+        selectBetween(ids[4], ids[3], before); assertEquals(listOf(0, 1, 2), chosen())
+        assertFalse(allSelected)
+        selectAll(); assertTrue(allSelected)
+        selectAll(); assertEquals(emptySet(), state.selected)
+        closeTop()
+        search("tre"); select(foundBills.single().id)
+        assertTrue(allSelected)
+        search("o"); selectAll()
+        assertEquals(setOf("Uno", "Dos", "Cuatro", "Cinco", "Tres"), state.bills.filter { it.id in state.selected!! }.map { it.name }.toSet())
+    }
+
     /** "Yo" and "Persona 4" are what they are, also after changing the language of the phone. */
     @Test
     fun peopleInAnotherLanguage() = with(app()) {
-        photo(); reviewDone(); typePerson(bill.nextId, "yo"); addUnnamed()
+        photo(); reviewDone(); removePerson(bill.people.single().id); typePerson(bill.nextId, "yo"); addUnnamed()
         val spanish = words
         speak(words.copy(me = "Me", person = "Person %s"))
         startPicking()
@@ -660,8 +701,9 @@ class AppTest {
             else -> return show(null)
         }
         when (state.screen) {
-            Screen.Home -> when (r.nextInt(8)) {
-                0 -> search(text); 1 -> state.bills.firstOrNull()?.let { select(it.id) }; 2 -> deleteSelected(); 3 -> settings(); 4, 5 -> newBill()
+            Screen.Home -> when (r.nextInt(10)) {
+                0 -> search(text); 1 -> state.bills.firstOrNull()?.let { select(it.id) }; 2 -> deleteSelected(); 3 -> settings(); 4 -> newBill()
+                5 -> selectAll(); 6 -> selectBetween(state.bills.firstOrNull()?.id ?: 0, state.bills.lastOrNull()?.id ?: 0, state.selected.orEmpty())
                 else -> state.bills.getOrNull(r.nextInt(3))?.let { if (state.selected == null) open(it.id) }
             }
             is Screen.Camera -> if (r.nextInt(4) == 0) byHand() else if (r.nextBoolean()) read(listOf(null, page(*receipt), page("Hola"))[r.nextInt(3)]) else photoTaken(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")), Photo("a", page("Uno | 1,00", "Vale | -0,50"))).let { it[r.nextInt(it.size)] })

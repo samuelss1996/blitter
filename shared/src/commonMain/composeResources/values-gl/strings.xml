@@ -35,6 +35,8 @@
     <string name="missing_check">Sen repartir</string>
     <string name="missing_amount">Faltan %1$s</string>
     <string name="leave_selection">Saír da selección</string>
+    <string name="select_all">Todas</string>
+    <string name="select_none">Ningunha</string>
     <string name="light">Luz</string>
     <string name="gallery">Galería</string>
     <string name="by_hand">A man</string>
@@ -175,13 +177,16 @@
     <string name="theme_system">Como o móbil</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Escuro</string>
-    <string name="contact">Escríbeme</string>
+    <string name="vibration">Vibración</string>
+    <string name="vibration_help">Ao marcar, ao seleccionar e ao ler un tícket</string>
+    <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas ou dúbidas</string>
     <string name="privacy">Política de privacidade</string>
-    <string name="erase">Borrar todas as contas</string>
-    <string name="erase_help">Tamén os nomes recentes</string>
+    <string name="erase">Borrar datos da app</string>
+    <string name="erase_help">Inclúe todas as contas e nomes recentes</string>
     <string name="erase_title">Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
+    <string name="erase_message">Bórranse todas as contas e os nomes recentes. Non se pode desfacer.</string>
 
     <string name="no_mail_title">Non hai app de correo</string>
     <string name="no_mail_help">Escríbeme desde onde queiras a %1$s</string>
@@ -210,9 +215,5 @@
     <plurals name="shares">
         <item quantity="one">%1$d parte</item>
         <item quantity="other">%1$d partes</item>
-    </plurals>
-    <plurals name="erase_message">
-        <item quantity="one">Bórrase %1$d conta e os nomes recentes. Non se pode desfacer.</item>
-        <item quantity="other">Bórranse %1$d contas e os nomes recentes. Non se pode desfacer.</item>
     </plurals>
 </resources>

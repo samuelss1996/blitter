@@ -41,6 +41,8 @@
     <string name="missing_check">Not split yet</string>
     <string name="missing_amount">%1$s left</string>
     <string name="leave_selection">Leave selection</string>
+    <string name="select_all">All</string>
+    <string name="select_none">None</string>
 
     <!-- Photo -->
     <string name="light">Light</string>
@@ -199,13 +201,16 @@
     <string name="theme_system">Same as the phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="contact">Write to me</string>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_help">When marking, selecting and reading a receipt</string>
+    <string name="contact">Contact</string>
     <string name="contact_help">Bugs, ideas or questions</string>
     <string name="privacy">Privacy policy</string>
-    <string name="erase">Delete all the bills</string>
-    <string name="erase_help">The recent names too</string>
+    <string name="erase">Delete app data</string>
+    <string name="erase_help">It includes all the bills and recent names</string>
     <string name="erase_title">Delete everything?</string>
     <string name="erase_all">Delete everything</string>
+    <string name="erase_message">All the bills and recent names will be deleted. This cannot be undone.</string>
 
     <string name="no_mail_title">There is no mail app</string>
     <string name="no_mail_help">Write to me from anywhere at %1$s</string>
@@ -234,9 +239,5 @@
     <plurals name="shares">
         <item quantity="one">%1$d share</item>
         <item quantity="other">%1$d shares</item>
-    </plurals>
-    <plurals name="erase_message">
-        <item quantity="one">%1$d bill and the recent names will be deleted. This cannot be undone.</item>
-        <item quantity="other">%1$d bills and the recent names will be deleted. This cannot be undone.</item>
     </plurals>
 </resources>

@@ -127,9 +127,8 @@ private fun BillName(app: App, bill: Bill) {
     val focus = LocalFocusManager.current
     var on by remember { mutableStateOf(false) }
     val letters = LocalLetters.current
-    val style = if (on) letters.written(24f, colors.pen, 30f) else letters.printed(14f, colors.ink)
     Field(
-        bill.name, app::renameBill, style.copy(textAlign = TextAlign.Center), stringResource(Res.string.bill_name),
+        bill.name, app::renameBill, letters.printed(14f, if (on) colors.pen else colors.ink).copy(textAlign = TextAlign.Center), stringResource(Res.string.bill_name),
         Modifier.padding(horizontal = 28.dp).fillMaxWidth().height(tall(38.dp, 30f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier),
         action = ImeAction.Done, onAction = { focus.clearFocus() }, wanted = app.state.focus == Focus.BillName, onWanted = app::focused,
         onFocus = { on = it; if (!it) app.tidyReview() },
