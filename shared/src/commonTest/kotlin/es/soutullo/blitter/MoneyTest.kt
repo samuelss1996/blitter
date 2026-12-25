@@ -1,5 +1,6 @@
 package es.soutullo.blitter
 
+import es.soutullo.blitter.model.foreignSymbol
 import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.parsePercent
 import es.soutullo.blitter.model.percentText
@@ -60,5 +61,13 @@ class MoneyTest {
         assertEquals(1_250, parsePercent("12,5 %"))
         assertEquals(10_000, parsePercent("300"))
         assertEquals(0, parsePercent(""))
+    }
+
+    @Test fun dollarsAbroad() {
+        assertEquals("$", foreignSymbol("USD", "US$", "$", setOf("€")))
+        assertEquals("$", foreignSymbol("MXN", "MXN", "$", setOf("€")))
+        assertEquals("USD", foreignSymbol("USD", "USD", "$", setOf("$")))
+        assertEquals("CA$", foreignSymbol("CAD", "CA$", "$", setOf("$")))
+        assertEquals("ARS", foreignSymbol("ARS", "$", "$", setOf("$")))
     }
 }
