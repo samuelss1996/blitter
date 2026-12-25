@@ -146,18 +146,20 @@ fun CameraScreen(app: App, platform: Platform) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        when (s.overlay) {
-            Overlay.NoTotal -> Sheet(stringResource(Res.string.no_total_title), { app.back() }) {
-                Say(stringResource(Res.string.no_total_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
-                MainButton(stringResource(Res.string.another_photo)) { app.photoOfTheRest() }
-                Link(stringResource(Res.string.it_is_complete), Modifier.fillMaxWidth(), align = Alignment.Center) { app.photoIsComplete() }
+        OnTop(app) { seen, overlay ->
+            when (overlay) {
+                Overlay.NoTotal -> Sheet(stringResource(Res.string.no_total_title), { seen.back() }) {
+                    Say(stringResource(Res.string.no_total_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                    MainButton(stringResource(Res.string.another_photo)) { seen.photoOfTheRest() }
+                    Link(stringResource(Res.string.it_is_complete), Modifier.fillMaxWidth(), align = Alignment.Center) { seen.photoIsComplete() }
+                }
+                Overlay.NoProducts, Overlay.NotRead -> Sheet(stringResource(if (overlay == Overlay.NotRead) Res.string.not_read_title else Res.string.no_products_title), { seen.back() }) {
+                    Say(stringResource(if (overlay == Overlay.NotRead) Res.string.not_read_help else Res.string.no_products_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                    MainButton(stringResource(Res.string.repeat_photo)) { seen.back() }
+                    OtherWays(seen) { seen.back(); gallery() }
+                }
+                else -> {}
             }
-            Overlay.NoProducts, Overlay.NotRead -> Sheet(stringResource(if (s.overlay == Overlay.NotRead) Res.string.not_read_title else Res.string.no_products_title), { app.back() }) {
-                Say(stringResource(if (s.overlay == Overlay.NotRead) Res.string.not_read_help else Res.string.no_products_help), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
-                MainButton(stringResource(Res.string.repeat_photo)) { app.back() }
-                OtherWays(app) { app.back(); gallery() }
-            }
-            else -> {}
         }
     }
 }

@@ -56,13 +56,13 @@ fun HomeScreen(app: App, platform: Platform) {
         background = colors.desk,
         header = { HomeBar(app, empty) },
         over = {
-            if (!empty && s.query == null && s.selected == null) NewBill(app, Modifier.align(Alignment.BottomCenter))
-            UndoBar(app, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (empty) 20.dp else 96.dp))
+            if (s.query == null && s.selected == null) NewBill(app, Modifier.align(Alignment.BottomCenter))
+            UndoBar(app, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 96.dp))
         },
     ) {
         val found = app.foundBills
         when {
-            empty -> Box(Modifier.fillMaxSize().padding(bottom = 60.dp), Alignment.Center) { FirstTicket { app.newBill() } }
+            empty -> Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
             found.isEmpty() -> Say(stringResource(Res.string.search_none), Modifier.fillMaxWidth().padding(40.dp), color = colors.faded, align = TextAlign.Center)
             else -> LazyVerticalGrid(
                 GridCells.Adaptive(140.dp), Modifier.fillMaxSize(),
@@ -177,12 +177,13 @@ private fun missing(bill: Bill, split: Split, text: (Long) -> String): String? {
     }
 }
 
+/** Only paper: what can be tapped is the button. */
 @Composable
-private fun FirstTicket(action: () -> Unit) = Column(
-    Modifier.paper(-1.5f).tap(action = action).width(216.dp).heightIn(min = 290.dp).padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 34.dp),
-    Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+private fun NoTickets() = Column(
+    Modifier.paper(-1.5f).width(216.dp).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 38.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
 ) {
-    Drawing(Icon.CAMERA, size = 46.dp, color = colors.pen)
-    Say(stringResource(Res.string.first_title), size = 20f, color = colors.pen, weight = FontWeight.SemiBold, align = TextAlign.Center)
-    Say(stringResource(Res.string.first_help), size = 14.5f, color = colors.faded, align = TextAlign.Center)
+    Printed(stringResource(Res.string.first_title), size = 16f, color = colors.ink, bold = true, align = TextAlign.Center)
+    Say(
+        stringResource(Res.string.first_help), Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 16.dp), 14.5f, colors.faded, align = TextAlign.Center,
+    )
 }

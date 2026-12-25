@@ -25,8 +25,8 @@
     <string name="search_none">Ningunha conta se chama así</string>
     <string name="settings">Axustes</string>
     <string name="new_bill">Nova conta</string>
-    <string name="first_title">Faille unha foto ao tícket</string>
-    <string name="first_help">Que se vexa enteiro, do primeiro produto ao total</string>
+    <string name="first_title">Aínda non hai contas</string>
+    <string name="first_help">Faille unha foto ao tícket e marca que tomou cada un</string>
     <string name="today">Hoxe, %1$s</string>
     <string name="missing_you">Faltas ti</string>
     <string name="missing_you_more">Faltas ti e %1$d máis</string>
@@ -92,6 +92,7 @@
     <string name="person_gone">%1$s fóra da conta</string>
     <string name="you_gone">Ti, fóra da conta</string>
     <string name="recent_gone">%1$s fóra de recentes</string>
+    <string name="rounded">Importes redondeados</string>
     <string name="forget">Quitar de recentes</string>
     <string name="took_title">Que tomou %1$s?</string>
     <string name="took_title_you">Que tomaches ti?</string>
@@ -165,6 +166,10 @@
     <string name="tip_base">A porcentaxe vai sobre %1$s, sen contar descontos nin impostos.</string>
     <string name="default_tip">Propina habitual</string>
     <string name="default_tip_help">Engádese soa, agás se o tícket xa leva servizo</string>
+    <string name="currency">Moeda</string>
+    <string name="currency_system">Como o móbil</string>
+    <string name="search_currency">Buscar moeda</string>
+    <string name="search_currency_none">Ningunha moeda se chama así</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Como o móbil</string>
     <string name="theme_light">Claro</string>

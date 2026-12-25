@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -91,7 +92,6 @@ fun ReviewScreen(app: App, platform: Platform) {
     val bill = s.bill ?: return
     val money = app.money
     val photos = photosOf(platform, bill)
-    if (s.overlay is Overlay.Photo && photos.isNotEmpty()) return PhotoScreen(app, platform, bill, photos)
 
     val focus = LocalFocusManager.current
     // Row with the cursor. Zero is the total or the name, null is none.
@@ -107,12 +107,18 @@ fun ReviewScreen(app: App, platform: Platform) {
     Page(
         header = {
             Box(Modifier.fillMaxWidth()) {
-                TopBar(app) { if (photos.isNotEmpty()) IconButton(Icon.GALLERY, stringResource(Res.string.see_photo), color = colors.pen) { focus.clearFocus(); app.show(Overlay.Photo()) } }
+                TopBar(app) {
+                    val currency = stringResource(Res.string.currency)
+                    Box(Modifier.tap(currency) { focus.clearFocus(); app.chooseCurrency() }.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "$currency: ${money.code}" }, Alignment.Center) {
+                        Say(money.symbol, size = 18f, color = colors.pen, weight = FontWeight.SemiBold, lines = 1)
+                    }
+                    if (photos.isNotEmpty()) IconButton(Icon.GALLERY, stringResource(Res.string.see_photo), color = colors.pen) { focus.clearFocus(); app.show(Overlay.Photo()) }
+                }
                 val letters = LocalLetters.current
                 val named = current == NAME
                 Field(
                     bill.name, app::renameBill, letters.plain(14.5f, if (named) colors.pen else colors.faded, FontWeight.Medium).copy(textAlign = TextAlign.Center),
-                    stringResource(Res.string.bill_name), Modifier.align(Alignment.BottomCenter).padding(horizontal = 60.dp).fillMaxWidth().height(46.dp)
+                    stringResource(Res.string.bill_name), Modifier.align(Alignment.BottomCenter).padding(horizontal = if (bill.photos.isEmpty()) 64.dp else 108.dp).fillMaxWidth().height(46.dp)
                         .then(if (named) Modifier.solidLine(colors.pen) else Modifier),
                     action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = onFocus(NAME),
                 )
@@ -120,6 +126,7 @@ fun ReviewScreen(app: App, platform: Platform) {
             if (!keyboard) Title(stringResource(if (writing) Res.string.by_hand_title else Res.string.review_title))
         },
         footer = { ReviewFooter(app, screen, bill, keyboard, onFocus(TOTAL)) },
+        over = { OnTop(app) { seen, overlay -> if (overlay is Overlay.Photo && photos.isNotEmpty()) PhotoScreen(seen, platform, bill, photos) } },
     ) {
         val still = LocalStill.current
         Column(
@@ -309,28 +316,31 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
 fun Amount(text: String, modifier: Modifier = Modifier) = Printed(text, modifier, when { text.length <= 10 -> 33f; text.length <= 13 -> 27f; else -> 21f }, bold = true, lines = 1)
 
 @Composable
-private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<Int, ImageBitmap>) = Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
-    platform.WhiteStatusBar()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 60.dp), Arrangement.spacedBy(8.dp)) {
-        for ((i, photo) in photos.toList().sortedBy { it.first }) {
-            val lines = bill.lines.filter { it.area?.photo == i }
-            Image(
-                photo, stringResource(Res.string.see_photo), contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().aspectRatio(photo.width.toFloat() / photo.height).pointerInput(lines) {
-                    detectTapGestures { p ->
-                        val y = p.y / size.height
-                        lines.minByOrNull { kotlin.math.abs((it.area!!.top + it.area.bottom) / 2 - y) }?.takeIf { it.area!!.let { a -> y in a.top - 0.02f..a.bottom + 0.02f } }?.let { app.goToLine(it.id) }
-                    }
-                },
-            )
+private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<Int, ImageBitmap>) {
+    val shown = LocalShown.current
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.background(Color(0xFF1A1A1A))) {
+        platform.WhiteStatusBar()
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 60.dp), Arrangement.spacedBy(8.dp)) {
+            for ((i, photo) in photos.toList().sortedBy { it.first }) {
+                val lines = bill.lines.filter { it.area?.photo == i }
+                Image(
+                    photo, stringResource(Res.string.see_photo), contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(photo.width.toFloat() / photo.height).pointerInput(lines) {
+                        detectTapGestures { p ->
+                            val y = p.y / size.height
+                            lines.minByOrNull { kotlin.math.abs((it.area!!.top + it.area.bottom) / 2 - y) }?.takeIf { it.area!!.let { a -> y in a.top - 0.02f..a.bottom + 0.02f } }?.let { app.goToLine(it.id) }
+                        }
+                    },
+                )
+            }
         }
+        Box(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).size(48.dp).tap(stringResource(Res.string.close)) { app.back() }
+                .background(Color(0xAA000000), androidx.compose.foundation.shape.CircleShape), Alignment.Center,
+        ) { Drawing(Icon.CLOSE, color = Color.White, label = stringResource(Res.string.close)) }
+        if (bill.lines.any { it.area != null }) Say(
+            stringResource(Res.string.photo_tap), Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)
+                .background(Color(0xCC000000), Soft).padding(horizontal = 14.dp, vertical = 8.dp), 14f, Color.White, FontWeight.Medium,
+        )
     }
-    Box(
-        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).size(48.dp).tap(stringResource(Res.string.close)) { app.back() }
-            .background(Color(0xAA000000), androidx.compose.foundation.shape.CircleShape), Alignment.Center,
-    ) { Drawing(Icon.CLOSE, color = Color.White, label = stringResource(Res.string.close)) }
-    if (bill.lines.any { it.area != null }) Say(
-        stringResource(Res.string.photo_tap), Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)
-            .background(Color(0xCC000000), Soft).padding(horizontal = 14.dp, vertical = 8.dp), 14f, Color.White, FontWeight.Medium,
-    )
 }

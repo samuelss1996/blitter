@@ -2,7 +2,6 @@
 
 package es.soutullo.blitter.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -218,6 +217,7 @@ private fun textOf(m: Message): String = when (m) {
     Message.Duplicated -> stringResource(Res.string.duplicated)
     is Message.BillsGone -> pluralStringResource(Res.plurals.bills_gone, m.count, m.count)
     is Message.RecentGone -> stringResource(Res.string.recent_gone, m.name)
+    Message.Rounded -> stringResource(Res.string.rounded)
 }
 
 /** "you" for oneself, or the name. */
@@ -236,17 +236,15 @@ fun joined(names: List<String>): String = when {
     }
 }
 
-/** Slides from the bottom. Tapping out of it closes it. */
+/** Slides from the bottom, inside [OnTop]. Tapping out of it closes it. */
 @Composable
 fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    val still = LocalStill.current
-    val shown = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f) }
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = shown.value }.background(colors.scrim).pointerInput(Unit) { detectTapGestures { onClose() } })
+    val shown = LocalShown.current
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = shown() }.background(colors.scrim).pointerInput(Unit) { detectTapGestures { onClose() } })
     val shape = if (ticket) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Box(
         Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
-            .graphicsLayer { translationY = (1 - shown.value) * size.height }
+            .graphicsLayer { translationY = (1 - shown()) * size.height }
             .clip(shape).background(colors.sheet).pointerInput(Unit) { detectTapGestures { } }
             .then(if (ticket) Modifier.dashedLine(colors.dash, top = true) else Modifier).semantics { paneTitle = title },
     ) {

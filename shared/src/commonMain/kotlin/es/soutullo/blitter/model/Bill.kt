@@ -122,6 +122,12 @@ data class Bill(
         })
     }
 
+    /** The same numbers in another currency: nothing is converted. [change] adapts them to its decimals. */
+    fun inCurrency(code: String, change: (Long) -> Long) = copy(
+        currency = code, readTotal = readTotal?.let(change), tip = tip.copy(fixed = tip.fixed?.let(change)),
+        lines = lines.map { it.copy(amount = change(it.amount)) }, charges = charges.map { it.copy(amount = change(it.amount)) },
+    ).recalculated()
+
     fun without(person: Int) = copy(
         people = people.filter { it.id != person },
         lines = lines.map { l ->

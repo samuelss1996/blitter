@@ -34,17 +34,20 @@ fun BlitterUi(app: App, platform: Platform) {
                 platform.OnBack(app.canGoBack) { app.back() }
                 val focus = LocalFocusManager.current
                 LaunchedEffect(app.state.screen::class) { if (app.state.focus == null) focus.clearFocus() }
-                when (app.state.screen) {
-                    Screen.Home -> HomeScreen(app, platform)
-                    is Screen.Camera -> CameraScreen(app, platform)
-                    is Screen.Review -> ReviewScreen(app, platform)
-                    Screen.Names -> NamesScreen(app)
-                    is Screen.Pick -> PickScreen(app)
-                    is Screen.Rest -> RestScreen(app)
-                    is Screen.Ad -> AdScreen(app, platform)
-                    Screen.Summary -> SummaryScreen(app, platform)
-                    Screen.AddPerson -> AddPersonScreen(app)
-                    Screen.Settings -> SettingsScreen(app, platform)
+                Pages(app) { shown ->
+                    when (shown.state.screen) {
+                        Screen.Home -> HomeScreen(shown, platform)
+                        is Screen.Camera -> CameraScreen(shown, platform)
+                        is Screen.Review -> ReviewScreen(shown, platform)
+                        Screen.Names -> NamesScreen(shown)
+                        is Screen.Pick -> PickScreen(shown)
+                        is Screen.Rest -> RestScreen(shown)
+                        is Screen.Ad -> AdScreen(shown, platform)
+                        Screen.Summary -> SummaryScreen(shown, platform)
+                        Screen.AddPerson -> AddPersonScreen(shown)
+                        Screen.Settings -> SettingsScreen(shown, platform)
+                        is Screen.Currency -> CurrencyScreen(shown, platform)
+                    }
                 }
             }
         }

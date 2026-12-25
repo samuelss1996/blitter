@@ -52,6 +52,13 @@ data class Money(
         return (amount + step - 1).floorDiv(step) * step
     }
 
+    /** How an amount of this one is written in [other]: 12.50 is 13 if it has no decimals. */
+    fun changedTo(other: Money): (Long) -> Long {
+        if (other.digits >= digits) return { (it * pow10(other.digits - digits)).coerceIn(-MAX, MAX) }
+        val less = pow10(digits - other.digits)
+        return { (if (it < 0) it - less / 2 else it + less / 2) / less }
+    }
+
     companion object {
         const val NBSP = "\u00a0"
         private const val MAX_DIGITS = 9

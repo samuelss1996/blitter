@@ -23,6 +23,9 @@ sealed interface Screen {
     data object Summary : Screen
     data object AddPerson : Screen
     data object Settings : Screen
+
+    /** Choosing the currency of the open bill or, from the settings, the usual one. */
+    data class Currency(val from: Screen) : Screen
 }
 
 /** What the camera has in front. */
@@ -45,7 +48,8 @@ sealed interface Overlay {
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
-data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM)
+/** Without [currency], the one of the country of the phone. */
+data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null)
 
 /** Messages that can be undone. */
 sealed interface Message {
@@ -58,6 +62,7 @@ sealed interface Message {
     data object Duplicated : Message
     data class BillsGone(val count: Int) : Message
     data class RecentGone(val name: String) : Message
+    data object Rounded : Message
 }
 
 class Undo(val message: Message, val state: State)
