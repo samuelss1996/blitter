@@ -41,6 +41,8 @@ sealed interface Overlay {
     data object NotRead : Overlay
     data class Photo(val index: Int = 0) : Overlay
     data class WhoTook(val line: Int) : Overlay
+    /** Choosing whose products to copy. */
+    data object SameAs : Overlay
     data object Tip : Overlay
     data object Menu : Overlay
     data object RemoveAds : Overlay

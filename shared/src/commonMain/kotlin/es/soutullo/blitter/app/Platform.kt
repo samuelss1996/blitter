@@ -50,8 +50,8 @@ interface Platform {
      */
     @Composable fun OnBack(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, action: () -> Unit)
 
-    /** While it is on the screen, the clock and the rest of the status bar are white. */
-    @Composable fun WhiteStatusBar()
+    /** While it is on the screen, the clock, the battery and the buttons of the system are white. */
+    @Composable fun WhiteBars()
 
     val canVibrate: Boolean
     /** False if this is not one of the vibrations of the app. */

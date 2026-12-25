@@ -46,7 +46,8 @@
     <string name="photo_rest_tip">Agora, a parte de baixo</string>
     <string name="got_it">Peguei</string>
     <string name="reading">Lendo…</string>
-    <string name="reading_receipt">Lendo, não mexa</string>
+    <string name="reading_receipt">Lendo, continue apontando</string>
+    <string name="almost">Quase lá</string>
     <string name="no_reader">O leitor de texto ainda não está pronto. O Google Play o baixa sozinho.</string>
     <string name="no_total_title">Não vejo o total</string>
     <string name="no_total_help">Se a nota continua, tire outra foto do que falta.</string>
@@ -101,6 +102,7 @@
     <string name="turn">%1$d / %2$d</string>
     <string name="everything">Tudo</string>
     <string name="same_as">Igual a %1$s</string>
+    <string name="same_as_who">Igual a quem?</string>
     <string name="took_one">%1$s pediu</string>
     <string name="took_you">Você pediu</string>
     <string name="took_many">%1$s pediram</string>
@@ -178,7 +180,7 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Escuro</string>
     <string name="vibration">Vibração</string>
-    <string name="vibration_help">Ao marcar, ao selecionar e ao ler um recibo</string>
+    <string name="vibration_help">Ao marcar e ao ler uma nota</string>
     <string name="contact">Contato</string>
     <string name="contact_help">Erros, ideias ou dúvidas</string>
     <string name="privacy">Política de privacidade</string>

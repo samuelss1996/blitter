@@ -133,15 +133,15 @@ fun SettingsScreen(app: App, platform: Platform) {
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp)) {
             DefaultTip(app)
-            Option(stringResource(Res.string.currency), (if (s.settings.currency == null) stringResource(Res.string.currency_system) else currencyName(platform, app.usualMoney)) + " (${app.usualMoney.symbol})") { app.chooseCurrency() }
-            Option(stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
+            Option(Icon.COIN, stringResource(Res.string.currency), (if (s.settings.currency == null) stringResource(Res.string.currency_system) else currencyName(platform, app.usualMoney)) + " (${app.usualMoney.symbol})") { app.chooseCurrency() }
+            Option(Icon.MOON, stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
             if (platform.canVibrate) Vibration(s.settings.vibration, app::vibration)
-            if (shop.adsRemoved) Option(stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
-            else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
-            Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
-            if (platform.hasPrivacyPolicy) Option(stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
-            Option(stringResource(Res.string.trash), pluralStringResource(Res.plurals.trash_help, App.DAYS_IN_TRASH, App.DAYS_IN_TRASH)) { app.trash() }
-            if (app.hasData) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
+            if (shop.adsRemoved) Option(Icon.HEART, stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
+            else Option(Icon.NO_ADS, stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
+            Option(Icon.MAIL, stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
+            if (platform.hasPrivacyPolicy) Option(Icon.SHIELD, stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
+            Option(Icon.BIN, stringResource(Res.string.trash), pluralStringResource(Res.plurals.trash_help, App.DAYS_IN_TRASH, App.DAYS_IN_TRASH)) { app.trash() }
+            if (app.hasData) Option(Icon.ERASER, stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
             Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
         }
     }
@@ -157,11 +157,7 @@ private fun DefaultTip(app: App) {
     var on by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val tip = app.state.settings.defaultTip
-    Row(Modifier.fillMaxWidth().line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Say(stringResource(Res.string.default_tip), size = 16.5f, weight = FontWeight.SemiBold)
-            Say(stringResource(Res.string.default_tip_help), size = 14f, color = colors.faded)
-        }
+    Setting(Icon.TIP, stringResource(Res.string.default_tip), stringResource(Res.string.default_tip_help)) {
         Field(
             app.percent(tip), app::defaultTip, LocalLetters.current.plain(17f, colors.pen, FontWeight.SemiBold).copy(textAlign = TextAlign.End), stringResource(Res.string.default_tip),
             Modifier.width(grown(76.dp)).height(tall(48.dp, 22f)).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
@@ -173,25 +169,27 @@ private fun DefaultTip(app: App) {
 @Composable private fun Modifier.line() = solidLine(colors.hairline, 1.dp)
 
 @Composable
-private fun Option(name: String, help: String = "", action: () -> Unit) = Column(
-    Modifier.fillMaxWidth().tap(action = action).line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
-) { Say(name, size = 16.5f, weight = FontWeight.SemiBold); if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded) }
+private fun Option(icon: Icon, name: String, help: String = "", action: () -> Unit) = Setting(icon, name, help, Modifier.tap(action = action))
+
+@Composable
+private fun Setting(icon: Icon, name: String, help: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().then(modifier).line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Drawing(icon, color = colors.faded)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+            Say(name, size = 16.5f, weight = FontWeight.SemiBold)
+            if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded)
+        }
+        end()
+    }
 
 /** It can be felt when turning it on. */
 @Composable
 private fun Vibration(on: Boolean, change: (Boolean) -> Unit) {
     val feel = LocalHapticFeedback.current
-    Row(
-        Modifier.fillMaxWidth().tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.ToggleOn) }.semantics { toggleableState = ToggleableState(on) }
-            .line().heightIn(min = 68.dp).padding(vertical = 10.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Say(stringResource(Res.string.vibration), size = 16.5f, weight = FontWeight.SemiBold)
-            Say(stringResource(Res.string.vibration_help), size = 14f, color = colors.faded)
-        }
-        Switch(on)
-    }
+    Setting(
+        Icon.VIBRATION, stringResource(Res.string.vibration), stringResource(Res.string.vibration_help),
+        Modifier.tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.ToggleOn) }.semantics { toggleableState = ToggleableState(on) },
+    ) { Switch(on) }
 }
 
 @Composable

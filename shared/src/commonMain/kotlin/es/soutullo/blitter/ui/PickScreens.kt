@@ -3,6 +3,7 @@ package es.soutullo.blitter.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
@@ -79,6 +81,7 @@ fun PickScreen(app: App) {
                     ) { app.pickerLeaves() }
                 }
             },
+            over = { OnTop(app) { seen, overlay -> if (overlay == Overlay.SameAs) SameAsSheet(seen, bill) } },
         ) {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp), rememberLazyListState()) {
                 item { QuickLine(app, bill, person.id) }
@@ -115,8 +118,29 @@ private fun QuickLine(app: App, bill: Bill, person: Int) = Row(
         Modifier.tap(role = Role.Checkbox) { feel.marked(!all); app.toggleAll() }.heightIn(min = 48.dp).semantics { toggleableState = ToggleableState(all) }.padding(end = 24.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) { CheckBox(all); Say(stringResource(Res.string.everything), weight = FontWeight.SemiBold) }
-    val previous = app.previous
-    if (previous != null) Link(stringResource(Res.string.same_as, called(previous)), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copyPrevious() }
+    val examples = app.examples
+    if (examples.isNotEmpty()) Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+        Link(stringResource(Res.string.same_as, called(examples[0])), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copy(examples[0]) }
+        if (examples.size > 1) IconButton(Icon.DOWN, stringResource(Res.string.same_as_who), Modifier.width(38.dp), colors.pen, 22.dp) { app.show(Overlay.SameAs) }
+    }
+}
+
+/** Everyone that can be copied, with what they took. */
+@Composable
+private fun BoxScope.SameAsSheet(app: App, bill: Bill) = Sheet(stringResource(Res.string.same_as_who), { app.show(null) }, ticket = false) {
+    Column {
+        for (p in app.examples) {
+            val same = app.isSameAs(p)
+            Row(
+                Modifier.fillMaxWidth().tap { if (same) app.show(null) else app.copy(p) }.semantics(mergeDescendants = true) { selected = same }.solidLine(colors.hairline, 1.dp).heightIn(min = 58.dp).padding(vertical = 6.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Written(p.name, Modifier.weight(0.4f), 27f, lines = 1)
+                Say(joined(bill.lines.filter { p.id in it.shares }.map { it.name }), Modifier.weight(0.6f), 14f, colors.faded, lines = 2)
+            }
+        }
+    }
+    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
 }
 
 @Composable

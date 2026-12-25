@@ -201,9 +201,9 @@ class AndroidPlatform(private val context: Context, override val version: String
     private val vibrations = Vibrations(context)
     override val canVibrate get() = vibrations.possible
     override fun vibrate(type: HapticFeedbackType) = vibrations.play(type)
-    var whiteStatusBar by mutableStateOf(false)
+    var whiteBars by mutableStateOf(false)
         private set
-    @Composable override fun WhiteStatusBar() = DisposableEffect(Unit) { whiteStatusBar = true; onDispose { whiteStatusBar = false } }
+    @Composable override fun WhiteBars() = DisposableEffect(Unit) { whiteBars = true; onDispose { whiteBars = false } }
     @Composable override fun reducedMotion(): Boolean {
         val resolver = LocalContext.current.contentResolver
         return remember { Global.getFloat(resolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }

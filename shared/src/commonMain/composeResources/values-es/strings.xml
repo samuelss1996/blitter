@@ -46,7 +46,8 @@
     <string name="photo_rest_tip">Ahora, la parte de abajo</string>
     <string name="got_it">Lo tengo</string>
     <string name="reading">Leyendo…</string>
-    <string name="reading_receipt">Leyendo, no lo muevas</string>
+    <string name="reading_receipt">Leyendo, sigue enfocando</string>
+    <string name="almost">Casi está</string>
     <string name="no_reader">El lector de texto aún no está listo. Google Play lo descarga solo.</string>
     <string name="no_total_title">No veo el total</string>
     <string name="no_total_help">Si el ticket sigue, haz otra foto de lo que falta.</string>
@@ -101,6 +102,7 @@
     <string name="turn">%1$d / %2$d</string>
     <string name="everything">Todo</string>
     <string name="same_as">Igual que %1$s</string>
+    <string name="same_as_who">¿Igual que quién?</string>
     <string name="took_one">Lo tomó %1$s</string>
     <string name="took_you">Lo tomaste tú</string>
     <string name="took_many">Lo tomaron %1$s</string>
@@ -178,7 +180,7 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="vibration">Vibración</string>
-    <string name="vibration_help">Al marcar, al seleccionar y al leer un ticket</string>
+    <string name="vibration_help">Al marcar y al leer un ticket</string>
     <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas o dudas</string>
     <string name="privacy">Política de privacidad</string>

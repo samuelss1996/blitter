@@ -21,6 +21,10 @@ enum class Scan {
 class Scanner(private val before: Receipt? = null) {
     private class Candidate {
         var points = 0
+            set(value) { field = value; most = maxOf(most, value) }
+        var most = 0
+        /** How close it has been to being enough. */
+        var near = 0f
         var last: Reading? = null
         var best: Reading? = null
         var hasTotal = false
@@ -47,6 +51,13 @@ class Scanner(private val before: Receipt? = null) {
     /** There is a receipt, and not only for a moment. */
     val hasReceipt get() = (candidate?.points ?: 0) > 1
 
+    /** How much there is of what is needed, from 0 to 1. It goes back when the receipt is not seen. It only gets to the end if everything adds up. */
+    val progress: Float get() {
+        taken?.let { return if (it.balanced) 1f else ALMOST }
+        val c = candidate?.takeIf { hasReceipt } ?: return 0f
+        return minOf(c.near, ALMOST) * c.points / c.most
+    }
+
     /** What was read in the photo, with the other ones. Only after [Scan.TAKE] or [Scan.TAKE_KEPT]. */
     var taken: Receipt? = null
         private set
@@ -67,8 +78,10 @@ class Scanner(private val before: Receipt? = null) {
         val better = c.best.let { it == null || c.isBetter(reading, it) }
         if (better) c.best = reading
         val best = c.best!!
+        val enough = c.isEnough(reading)
+        c.near = maxOf(c.near, c.points.toFloat() / MANY, c.times(reading).toFloat() / c.needed(reading), (c.balanced.values.maxOrNull() ?: 0).toFloat() / SURE)
         return when {
-            c.isEnough(reading) -> take(if (best.whole.balanced && !reading.whole.balanced) best else reading, reading)
+            enough -> take(if (best.whole.balanced && !reading.whole.balanced) best else reading, reading)
             c.points >= MANY -> take(best, reading)
             better -> Scan.KEEP
             else -> Scan.NOTHING
@@ -88,9 +101,11 @@ class Scanner(private val before: Receipt? = null) {
             balanced[total] = (balanced[total] ?: 0) + 1
             if (balanced[total]!! >= SURE) return true
         }
-        // A menu has products and prices too, but no total.
-        return times(now) >= if (now.whole.total != null) SAME else if (!hasTotal) SAME_WITHOUT_TOTAL else return false
+        return times(now) >= needed(now)
     }
+
+    /** A menu has products and prices too, but no total. */
+    private fun Candidate.needed(now: Reading) = if (now.whole.total != null) SAME else if (!hasTotal) SAME_WITHOUT_TOTAL else Int.MAX_VALUE
 
     /** The closest to its total. If they are the same, or have no total, the most repeated and then the longest. */
     private fun Candidate.isBetter(a: Reading, b: Reading): Boolean {
@@ -113,6 +128,8 @@ class Scanner(private val before: Receipt? = null) {
         const val SAME_WITHOUT_TOTAL = 10
         /** Points of a candidate that is never read twice in the same way. */
         const val MANY = 20
+        /** The progress before the last step. */
+        const val ALMOST = 0.9f
         /** More than this in a second would be the same image. */
         const val PER_SECOND = 5
     }

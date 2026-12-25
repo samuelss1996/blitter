@@ -339,7 +339,7 @@ fun Amount(text: String, modifier: Modifier = Modifier) = Printed(text, modifier
 private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<Int, ImageBitmap>) {
     val shown = LocalShown.current
     Box(Modifier.fillMaxSize().appearing(shown).background(Color(0xFF1A1A1A))) {
-        platform.WhiteStatusBar()
+        platform.WhiteBars()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 60.dp), Arrangement.spacedBy(8.dp)) {
             for ((i, photo) in photos.toList().sortedBy { it.first }) {
                 val lines = bill.lines.filter { it.area?.photo == i }

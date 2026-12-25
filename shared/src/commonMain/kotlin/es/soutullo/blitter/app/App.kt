@@ -1,6 +1,7 @@
 package es.soutullo.blitter.app
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import es.soutullo.blitter.data.Recents
@@ -60,7 +61,7 @@ class App(
     val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: usualMoney
 
     /** This app as it is in another [state]: for a screen that is leaving or may come. */
-    fun stillAt(state: State, sight: Sight = this.sight) = copyAt(state, still = true).also { it.sight = sight }
+    fun stillAt(state: State, sight: Sight = this.sight) = copyAt(state, still = true).also { it.sight = sight; if (sight == this.sight) it.progress = progress }
 
     /** Where [back] leads, without going. */
     fun beforeThis(): State = copyAt(state, still = false).apply { back() }.state
@@ -221,9 +222,14 @@ class App(
     var sight by mutableStateOf(Sight.NOTHING)
         private set
 
+    /** How close the camera is to have what it needs, from 0 to 1. */
+    var progress by mutableFloatStateOf(0f)
+        private set
+
     private fun startReading() {
         scanner = Scanner(if ((state.screen as Screen.Camera).rest) state.waiting else null)
         sight = Sight.NOTHING
+        progress = 0f
     }
 
     /** Called for each image of the camera, with what was read in it or null if the reader does not work. */
@@ -236,6 +242,7 @@ class App(
         failures = 0
         val now = scanner
         val scan = now.see(ReceiptParser(money.digits).parse(page))
+        progress = now.progress
         sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else Sight.NOTHING
         return scan
     }
@@ -565,20 +572,21 @@ class App(
         set(state.with(next).saying(if (all) Message.AllUnmarked else Message.AllMarked))
     }
 
-    /** The last person before this one with something marked. */
-    val previous: Person? get() = bill.people.take(picking.index).lastOrNull { hasProducts(it.id) }
-    val sameAsPrevious: Boolean
-        get() = previous?.let { p -> hasProducts(picker) && bill.lines.all { it.shares[p.id] == it.shares[picker] } } == true
+    /** The ones with something marked to copy, first the closest ones before this one. */
+    val examples: List<Person>
+        get() = (bill.people.take(picking.index).asReversed() + bill.people.drop(picking.index + 1)).filter { hasProducts(it.id) }
 
-    fun copyPrevious() {
-        val from = previous ?: return
+    fun isSameAs(other: Person) = hasProducts(picker) && bill.lines.all { it.shares[other.id] == it.shares[picker] }
+
+    /** Takes the same as [from] instead of what was marked. If it was already the same, nothing. */
+    fun copy(from: Person) {
         val me = picker
-        val same = sameAsPrevious
+        val same = isSameAs(from)
         val next = bill.copy(lines = bill.lines.map { l ->
             val shares = l.shares - me + if (same) emptyMap() else l.shares[from.id]?.let { mapOf(me to it) }.orEmpty()
             if (shares == l.shares) l else l.copy(shares = shares, rest = null)
         })
-        set(state.with(next).saying(if (same) Message.CopyRemoved else Message.Copied(from)))
+        set(state.with(next).copy(overlay = null).saying(if (same) Message.CopyRemoved else Message.Copied(from), state.copy(overlay = null)))
     }
 
     fun pickDone() {
