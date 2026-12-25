@@ -38,7 +38,7 @@ import java.util.Currency
 import java.util.Date
 import java.util.Locale
 
-class AndroidPlatform(private val context: Context, override val version: String, private val adUnit: String) : Platform {
+class AndroidPlatform(private val context: Context, override val version: String, private val adUnit: String, logReadings: Boolean) : Platform {
     private var currentActivity = WeakReference<Activity>(null)
     var activity: Activity?
         get() = currentActivity.get()
@@ -47,7 +47,7 @@ class AndroidPlatform(private val context: Context, override val version: String
     private val preferences = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
 
     override val photos = PhotoFiles(context)
-    override val camera = AndroidCamera(photos, TextReader())
+    override val camera = AndroidCamera(photos, TextReader(), if (logReadings) ReadingLog(context) else null)
     override val shop = PlayShop(context, preferences) { activity }
 
     // Money and dates

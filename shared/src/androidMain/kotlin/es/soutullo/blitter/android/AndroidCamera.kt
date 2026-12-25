@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.util.Size
@@ -51,11 +52,14 @@ import es.soutullo.blitter.app.CameraDevice
 import es.soutullo.blitter.app.Permission
 import es.soutullo.blitter.app.Photo
 import es.soutullo.blitter.receipt.Page
+import es.soutullo.blitter.receipt.Scan
+import es.soutullo.blitter.receipt.Scanner
 import es.soutullo.blitter.receipt.Word
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -91,15 +95,15 @@ class TextReader {
     )
 }
 
-class AndroidCamera(private val files: PhotoFiles, private val reader: TextReader) : CameraDevice {
+class AndroidCamera(private val files: PhotoFiles, private val reader: TextReader, private val log: ReadingLog?) : CameraDevice {
 
     @androidx.annotation.OptIn(ExperimentalGetImage::class)
     @Composable
-    override fun Preview(modifier: Modifier, torch: Boolean, shots: Int, found: (Page) -> Boolean, onPhoto: (Photo?) -> Unit) {
+    override fun Preview(modifier: Modifier, torch: Boolean, shots: Int, onRead: (Page?) -> Scan, onPhoto: (Photo?) -> Unit) {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val scope = rememberCoroutineScope()
-        val nowFound by rememberUpdatedState(found)
+        val nowRead by rememberUpdatedState(onRead)
         val nowPhoto by rememberUpdatedState(onPhoto)
         val thread = remember { Executors.newSingleThreadExecutor() }
         // An image may still be being read when the screen closes. ML Kit crashes if nobody receives it.
@@ -115,20 +119,34 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
             PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         }
 
-        LaunchedEffect(owner) {
-            val preview = androidx.camera.core.Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).build()).build()
-            val analysis = ImageAnalysis.Builder()
+        val session = remember { log?.start() }
+        val preview = remember { androidx.camera.core.Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).build()).build() }
+        val analysis = remember {
+            ImageAnalysis.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder().setAspectRatioStrategy(shape)
                         .setResolutionStrategy(ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build(),
                 ).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        }
+        LaunchedEffect(owner) {
+            var started = 0L
+            var kept: Pair<Bitmap, Page>? = null
             analysis.setAnalyzer(worker) { image ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - started < 1000 / Scanner.PER_SECOND) return@setAnalyzer image.close()
+                started = now
+                // The phone may turn while the camera is open.
+                view.display?.rotation?.let { analysis.targetRotation = it; capture.targetRotation = it }
                 reader.read(image, worker) { page ->
                     image.use {
-                        if (page == null || runCatching { nowFound(page) }.onFailure { e -> Log.w(TAG, "Could not read the image", e) }.getOrDefault(false).not()) return@use
+                        val scan = runCatching { nowRead(page) }.onFailure { e -> Log.w(TAG, "Could not understand the image", e) }.getOrDefault(Scan.NOTHING)
+                        session?.add(page, scan)
+                        if (page == null || scan == Scan.NOTHING) return@use
                         // Once accepted, the screen waits for an answer, even if it is that it could not be saved.
-                        val saved = runCatching { Photo(files.save(it.toBitmap().upright(it.imageInfo.rotationDegrees)), page) }
-                            .onFailure { e -> Log.w(TAG, "Could not save the photo", e) }.getOrNull()
+                        val photo = if (scan == Scan.TAKE_KEPT) kept else runCatching { it.toBitmap().upright(it.imageInfo.rotationDegrees) to page }.onFailure { e -> Log.w(TAG, "Could not copy the image", e) }.getOrNull()
+                        kept = photo.takeIf { scan == Scan.KEEP }
+                        if (scan == Scan.KEEP) return@use
+                        val saved = photo?.runCatching { Photo(files.save(first), second) }?.onFailure { e -> Log.w(TAG, "Could not save the photo", e) }?.getOrNull()
                         scope.launch { nowPhoto(saved) }
                     }
                 }
@@ -144,15 +162,15 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         }
         DisposableEffect(owner) {
             onDispose {
-                ProcessCameraProvider.getInstance(context).let { f -> f.addListener({ runCatching { f.get().unbindAll() } }, ContextCompat.getMainExecutor(context)) }
+                ProcessCameraProvider.getInstance(context).let { f -> f.addListener({ runCatching { f.get().unbind(preview, analysis, capture) } }, ContextCompat.getMainExecutor(context)) }
                 thread.shutdown()
             }
         }
         LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
         LaunchedEffect(shots) {
             if (shots == 0) return@LaunchedEffect
-            val photo = runCatching { capture.shoot(ContextCompat.getMainExecutor(context)) }.onFailure { Log.w(TAG, "Could not take the photo", it) }.getOrNull()
-            nowPhoto(photo?.let { readAndSave(it) })
+            val photo = runCatching { withTimeoutOrNull(MAX_SHOT) { capture.shoot(ContextCompat.getMainExecutor(context)) } }.onFailure { Log.w(TAG, "Could not take the photo", it) }.getOrNull()
+            nowPhoto(photo?.let { readAndSave(it) }.also { session?.add(it?.page, null) })
         }
         AndroidView({ view }, modifier)
     }
@@ -211,5 +229,9 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         return { launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     }
 
-    private companion object { const val TAG = "BlitterCamera" }
+    private companion object {
+        const val TAG = "BlitterCamera"
+        /** There is already another photo to go on with. */
+        const val MAX_SHOT = 4_000L
+    }
 }

@@ -12,12 +12,19 @@ class ReceiptParser(private val digits: Int) {
         // Straight first, and then more and more tilted to both sides, until the products add up to the total.
         val tilts = sequence { yield(0f); for (i in 1..20) { yield(i * STEP); yield(-i * STEP) } }
         val read = mutableListOf<Receipt>()
-        for (tilt in tilts) {
-            val receipt = parse(page, tilt)
+        for (part in listOfNotNull(page, withoutWhatIsBeside(page))) for (tilt in tilts) {
+            val receipt = parse(part, tilt)
             if (receipt.balanced) return receipt
             read += receipt
         }
         return read.maxBy { it.items.size * 2 + if (it.total != null) 1 else 0 }
+    }
+
+    /** Without other papers, or columns after the prices. Null if there is nothing there. */
+    private fun withoutWhatIsBeside(page: Page): Page? {
+        val end = page.words.filter { amount(it.text)?.decimals == true }.ifEmpty { page.words.filter { amount(it.text) != null } }.maxOfOrNull { it.right } ?: return null
+        val words = page.words.filter { it.left < end }
+        return if (words.size < page.words.size) page.copy(words = words) else null
     }
 
     private fun parse(page: Page, tilt: Float): Receipt {
@@ -25,10 +32,18 @@ class ReceiptParser(private val digits: Int) {
         val lines = rows(page.words.map { w ->
             val shift = tilt * (w.left + w.right) / 2
             Placed(w, w.top * page.ratio - shift, w.bottom * page.ratio - shift)
-        })
+        }).map(::withSplitPrice)
         val right = page.words.maxOf { it.right }
         val left = page.words.minOf { it.left }
         val limit = left + (right - left) * 0.75f
+        val receipt = parse(lines, limit)
+        if (receipt.balanced) return receipt
+        // "3 500" may be three of something at 500, or three thousand five hundred. The sum tells.
+        val joined = lines.map { withThousands(it) }
+        return if (joined == lines) receipt else parse(joined, limit).takeIf { it.balanced } ?: receipt
+    }
+
+    private fun parse(lines: List<List<Placed>>, limit: Float): Receipt {
         val prices = lines.map { priced(it, limit) }
         // With "12,50" around, a lonely "5" is a table or an address, not a price.
         val decimals = prices.count { it?.hasDecimals == true }
@@ -80,12 +95,42 @@ class ReceiptParser(private val digits: Int) {
         return rows.map { r -> r.sortedBy { it.word.left } }
     }
 
+    /** "3 500" at the end is 3500. */
+    private fun withThousands(row: List<Placed>) = joined(row, THOUSANDS, AFTER_THOUSANDS)
+
+    /** The reader may split "12,50" in "12," and "50". */
+    private fun withSplitPrice(row: List<Placed>) = joined(row, BEFORE_CENTS, CENTS)
+
+    /** Joins the last two words, if they are like that and close enough. */
+    private fun joined(row: List<Placed>, first: Regex, second: Regex): List<Placed> {
+        val end = lastOfPrice(row)
+        if (end < 1) return row
+        val (a, b) = row[end - 1].word to row[end].word
+        val letter = (b.right - b.left) / b.text.length
+        if (!first.matches(a.text) || !second.matches(b.text) || b.left - a.right > letter * 2.2f) return row
+        val both = Word(a.text + b.text, a.left, minOf(a.top, b.top), b.right, maxOf(a.bottom, b.bottom), minOf(a.confidence, b.confidence))
+        return row.take(end - 1) + Placed(both, minOf(row[end - 1].top, row[end].top), maxOf(row[end - 1].bottom, row[end].bottom)) + row.drop(end + 1)
+    }
+
+    /** Some receipts print the currency, a letter or the percentage of the tax after the price. */
+    private fun lastOfPrice(row: List<Placed>): Int {
+        var end = row.lastIndex
+        while (end >= 0) {
+            val text = row[end].word.text.trim()
+            val before = row.getOrNull(end - 1)?.word?.text
+            val extra = text.length == 1 && (text[0].isLetter() || text[0] == '€') || text.uppercase() in CURRENCIES ||
+                PERCENT.matches(text) && before != null && amount(before) != null
+            if (!extra) break
+            end--
+        }
+        return end
+    }
+
     private class Priced(val item: ReadItem, val hasDecimals: Boolean)
 
     /** The rightmost price of the row and the text before it. */
     private fun priced(row: List<Placed>, limit: Float): Priced? {
-        // Some receipts print a tax letter or the currency after the price.
-        val end = row.indexOfLast { it.word.text.trim().let { t -> !(t.length == 1 && (t[0].isLetter() || t[0] == '€')) && t.uppercase() !in CURRENCIES } }
+        val end = lastOfPrice(row)
         if (end < 1 || row[end].word.right < limit) return null
         val price = amount(row[end].word.text) ?: return null
         var words = row.take(end).map { it.word }
@@ -135,7 +180,7 @@ class ReceiptParser(private val digits: Int) {
     private class Amount(val value: Long, val negative: Boolean, val decimals: Boolean)
 
     private fun amount(text: String): Amount? {
-        val m = PRICE.matchEntire(text.trim()) ?: return null
+        val m = PRICE.matchEntire(text.trim()) ?: PRICE.matchEntire(withDigits(text.trim()) ?: return null) ?: return null
         val whole = (m.groupValues[2].ifEmpty { m.groupValues[4] }).filter { it.isDigit() }
         val cents = m.groupValues[3].ifEmpty { m.groupValues[5] }
         // "1.250" is one thousand and something, unless the currency has three decimals.
@@ -143,6 +188,10 @@ class ReceiptParser(private val digits: Int) {
         val value = whole.toLong() * pow10(digits) + if (digits == 0) 0 else cents.padEnd(digits, '0').take(digits).ifEmpty { "0" }.toLong()
         return Amount(value, m.isNegative, cents.isNotEmpty())
     }
+
+    /** "1l,8O" is 11,80. Only with a decimal part, which a word does not have. */
+    private fun withDigits(text: String) = text.takeIf { LIKE_DIGITS.matches(it) && it.any { c -> c.isDigit() } }
+        ?.map { when (it) { 'l', 'I', '|' -> '1'; 'O', 'o' -> '0'; else -> it } }?.joinToString("")
 
     private val MatchResult.isNegative get() = groupValues[1].isNotEmpty() || groupValues[6].isNotEmpty()
 
@@ -161,7 +210,13 @@ class ReceiptParser(private val digits: Int) {
         const val PRICE_CONFIDENCE = 0.55f
         val MINUS = listOf("-", "−", "–", "—")
         val SYMBOLS = listOf("€", "$", "£", "¥", "R$", "-", "−", "–")
-        val CURRENCIES = setOf("EUR", "USD", "GBP", "JPY", "BRL", "MXN", "PLN", "ZŁ", "KR", "CHF")
+        val CURRENCIES = setOf("EUR", "USD", "GBP", "JPY", "BRL", "MXN", "PLN", "ZŁ", "ZL", "KR", "CHF", "FT", "HUF", "KČ", "CZK", "LEI", "RON", "SEK", "NOK", "DKK", "TL", "TRY")
+        val PERCENT = Regex("""\d{1,2}(?:[.,]\d{1,2})?%\p{L}?""")
+        val THOUSANDS = Regex("""[-−–—]?(?:R?[€$£¥])?\d{1,3}""")
+        val BEFORE_CENTS = Regex("""[-−–—]?(?:R?[€$£¥])?\d{1,4}[.,]""")
+        val CENTS = Regex("""\d{2}[.,]?[-−–—]?""")
+        val LIKE_DIGITS = Regex("""[-−–—]?(?:R?[€$£¥])?[\dlI|Oo]{1,4}[.,][\dlI|Oo]{2}[.,]?[€$£¥]?""")
+        val AFTER_THOUSANDS = Regex("""\d{3}(?:[.,]\d{2})?[.,]?""")
         val PRICE = Regex("""([-−–—]?)\s*(?:R?[€$£¥])?\s*(?:(\d{1,3}(?:[.,'’]\d{3})+)(?:[.,](\d{2}))?|(\d{1,7})(?:[.,](\d{1,2}))?)[.,]?\s*[€$£¥]?([-−–—]?)""")
 
         /** "8. 25%" */

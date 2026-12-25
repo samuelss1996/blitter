@@ -38,8 +38,8 @@ import org.jetbrains.compose.resources.getString
 import java.util.concurrent.Executors
 
 /** The app and its data. There is one for the whole process, so turning the phone does not lose anything. */
-class Blitter(private val context: Context, version: String, adUnit: String) {
-    private val platform = AndroidPlatform(context, version, adUnit)
+class Blitter(private val context: Context, version: String, adUnit: String, logReadings: Boolean) {
+    private val platform = AndroidPlatform(context, version, adUnit, logReadings)
     private val disk = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var store: Store

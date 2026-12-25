@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import es.soutullo.blitter.android.Blitter
 
 class BlitterApplication : Application() {
-    val blitter by lazy { Blitter(this, BuildConfig.VERSION_NAME, BuildConfig.AD_UNIT) }
+    val blitter by lazy { Blitter(this, BuildConfig.VERSION_NAME, BuildConfig.AD_UNIT, BuildConfig.LOG_READINGS) }
 }
 
 class MainActivity : ComponentActivity() {

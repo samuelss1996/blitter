@@ -6,9 +6,11 @@ import es.soutullo.blitter.app.Message
 import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Photo
 import es.soutullo.blitter.app.Screen
+import es.soutullo.blitter.app.Sight
 import es.soutullo.blitter.app.State
 import es.soutullo.blitter.app.Words
 import es.soutullo.blitter.data.Recents
+import es.soutullo.blitter.receipt.Scan
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.PersonKind
@@ -94,10 +96,63 @@ class AppTest {
     @Test
     fun theCameraWaitsForTwoEqualReadings() = with(app()) {
         newBill()
-        assertFalse(found(page(*receipt)))
-        assertFalse(found(page("Uno | 1,00", "Total | 1,00")))
-        assertFalse(found(page(*receipt)))
-        assertTrue(found(page(*receipt)))
+        assertEquals(Scan.KEEP, read(page(*receipt)))
+        assertEquals(Scan.TAKE, read(page(*receipt)))
+        assertEquals(Sight.GOT_IT, sight)
+    }
+
+    @Test
+    fun theBestOfTwoPhotos() = with(app()) {
+        newBill()
+        fun photo(vararg lines: String) = Photo("a", page(*lines))
+        val right = photo(*receipt)
+        val wrong = photo("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
+        val worse = photo("Pan | 4,50", "TOTAL | 49,50")
+        val noTotal = photo("2 Pulpo | 33,00", "Pan | 4,50", "Vino | 12,00")
+        assertTrue(addsUp(right) && !addsUp(wrong) && !addsUp(noTotal) && !addsUp(null))
+        assertEquals(right, best(wrong, right))
+        assertEquals(right, best(right, wrong))
+        assertEquals(wrong, best(worse, wrong))
+        assertEquals(wrong, best(noTotal, wrong))
+        assertEquals(noTotal, best(photo("Pan | 4,50", "Vino | 12,00"), noTotal))
+        // The sharp one could not be taken, or is the same.
+        assertEquals(wrong, best(wrong, null))
+        assertEquals(wrong, best(wrong, photo("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")))
+        assertNull(best(null, null))
+    }
+
+    @Test
+    fun theCameraSaysWhatItSees() = with(app()) {
+        newBill()
+        val part = page("Pan | 1,00", "Vino | 2,00")
+        repeat(3) { read(page("Hola")) }
+        assertEquals(Sight.NOTHING, sight)
+        repeat(2) { read(part) }
+        assertEquals(Sight.RECEIPT, sight)
+        // Once is not enough to say that the reader does not work.
+        read(null)
+        assertEquals(Sight.RECEIPT, sight)
+        repeat(3) { read(null) }
+        assertEquals(Sight.NO_READER, sight)
+        read(part)
+        assertEquals(Sight.RECEIPT, sight)
+        while (read(part) != Scan.TAKE) assertEquals(Sight.RECEIPT, sight)
+        photoTaken(Photo("a.jpg", part))
+        assertEquals(Overlay.NoTotal, state.overlay)
+        // Behind the question nothing is read, and afterwards it starts again.
+        assertEquals(Scan.NOTHING, read(page(*receipt)))
+        photoOfTheRest()
+        assertEquals(Sight.NOTHING, sight)
+        repeat(30) { assertEquals(Scan.NOTHING, read(part)) }
+        val total = page("Total | 3,00")
+        read(total)
+        assertEquals(Scan.TAKE, read(total))
+        photoTaken(Photo("b.jpg", total))
+        assertTrue(bill.balanced && bill.photos.size == 2)
+        back()
+        assertEquals(Sight.NOTHING, sight)
+        finish()
+        assertEquals(Scan.NOTHING, read(page(*receipt)))
     }
 
     @Test
@@ -487,7 +542,7 @@ class AppTest {
                 0 -> search(text); 1 -> state.bills.firstOrNull()?.let { select(it.id) }; 2 -> deleteSelected(); 3 -> settings(); 4, 5 -> newBill()
                 else -> state.bills.getOrNull(r.nextInt(3))?.let { if (state.selected == null) open(it.id) }
             }
-            is Screen.Camera -> if (r.nextInt(4) == 0) byHand() else photoTaken(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")), Photo("a", page("Uno | 1,00", "Vale | -0,50"))).let { it[r.nextInt(it.size)] })
+            is Screen.Camera -> if (r.nextInt(4) == 0) byHand() else if (r.nextBoolean()) read(listOf(null, page(*receipt), page("Hola"))[r.nextInt(3)]) else photoTaken(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")), Photo("a", page("Uno | 1,00", "Vale | -0,50"))).let { it[r.nextInt(it.size)] })
             is Screen.Review -> {
                 val line = any(bill.lines.map { it.id } + bill.nextId)!!
                 val charge = any(bill.charges.map { it.id })

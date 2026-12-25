@@ -1,7 +1,6 @@
 package es.soutullo.blitter.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +45,8 @@ import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Photo
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Screen
+import es.soutullo.blitter.app.Sight
+import es.soutullo.blitter.receipt.Scan
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -61,72 +63,84 @@ fun CameraScreen(app: App, platform: Platform) {
     val onPhoto = { photo: Photo? -> result = turn++ to photo }
     val gallery = platform.camera.gallery(onPhoto) { reading = true }
 
+    var shots by remember { mutableIntStateOf(0) }
+    /** Taken while pointing, but the products do not add up: a sharper one may be better. */
+    var first by remember { mutableStateOf<Photo?>(null) }
+
     LaunchedEffect(result) {
         val photo = result ?: return@LaunchedEffect
+        if (caught && first == null && photo.second != null && !app.addsUp(photo.second)) {
+            first = photo.second; result = null; shots++
+            return@LaunchedEffect
+        }
         // Long enough to read that it worked.
-        if (caught) delay(650)
-        app.photoTaken(photo.second)
-        caught = false; reading = false; result = null
+        if (app.sight == Sight.GOT_IT) delay(650)
+        app.photoTaken(app.best(first, photo.second))
+        first = null; caught = false; reading = false; result = null
     }
 
     if (!permission.granted) NoPermission(app, permission.ask, gallery)
     else {
         platform.WhiteStatusBar()
         var torch by remember { mutableStateOf(false) }
-        var shots by remember { mutableIntStateOf(0) }
         val low = isLow()
-        val preview = @Composable { size: Modifier ->
-            Box(size) {
+        // The camera stays open when the phone turns and the buttons change their place.
+        val camera = remember {
+            movableContentOf {
                 platform.camera.Preview(
                     Modifier.fillMaxSize(), torch, shots,
-                    found = { page -> !reading && !caught && result == null && app.found(page).also { if (it) caught = true } }, onPhoto = onPhoto,
+                    onRead = { page ->
+                        if (reading || caught || result != null) Scan.NOTHING else app.read(page).also { if (it == Scan.TAKE || it == Scan.TAKE_KEPT) caught = true }
+                    },
+                    onPhoto = onPhoto,
                 )
+            }
+        }
+        val preview = @Composable { size: Modifier ->
+            Box(size) {
+                camera()
+                val got = app.sight == Sight.GOT_IT
                 Box(
                     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = if (low) 72.dp else 26.dp, vertical = if (low) 14.dp else 66.dp)
-                        .framed(if (caught) Color(0xFF6F95FF) else Color.White, if (caught) 5.dp else 3.5.dp),
+                        .framed(if (got) Color(0xFF6F95FF) else Color.White, if (got) 5.dp else 3.5.dp),
                 )
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(8.dp), Arrangement.SpaceBetween) {
                     RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() }
                     RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch }
                 }
                 val help = when {
-                    caught -> Res.string.got_it
-                    reading -> Res.string.reading
+                    got -> Res.string.got_it
+                    reading || caught -> Res.string.reading
+                    app.sight == Sight.NO_READER -> Res.string.no_reader
+                    app.sight == Sight.RECEIPT -> Res.string.reading_receipt
                     rest -> Res.string.photo_rest_tip
                     else -> Res.string.photo_tip
                 }
                 Box(
-                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 18.dp).background(if (caught) Color.White else Color(0xBB000000), Soft)
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 18.dp).background(if (got) Color.White else Color(0xBB000000), Soft)
                         .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    if (caught) Written(stringResource(help), size = 25f, color = Light.pen)
+                    if (got) Written(stringResource(help), size = 25f, color = Light.pen)
                     else Say(stringResource(help), size = 14f, color = Color.White, weight = FontWeight.Medium, align = TextAlign.Center)
                 }
             }
         }
         val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }
         val writeByHand = @Composable { LabelledIcon(Icon.PENCIL, stringResource(Res.string.by_hand)) { app.byHand() } }
-        val shutter = @Composable {
-            val label = stringResource(Res.string.shoot)
-            Box(
-                Modifier.tap(label, enabled = !reading && !caught) { reading = true; shots++ }.semantics { contentDescription = label }
-                    .size(72.dp).border(3.5.dp, colors.pen, CircleShape).padding(8.dp).background(colors.pen, CircleShape),
-            )
-        }
         if (low) Row(Modifier.fillMaxSize().background(Color(0xFF111111))) {
             preview(Modifier.weight(1f).fillMaxHeight())
             Column(
                 Modifier.fillMaxHeight().background(colors.paper).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(horizontal = 14.dp, vertical = 18.dp),
-                Arrangement.SpaceBetween, Alignment.CenterHorizontally,
-            ) { pickFromGallery(); shutter(); writeByHand() }
+                Arrangement.SpaceEvenly, Alignment.CenterHorizontally,
+            ) { pickFromGallery(); writeByHand() }
         }
         else Column(Modifier.fillMaxSize().background(Color(0xFF111111))) {
             preview(Modifier.weight(1f).fillMaxWidth())
             Box(Modifier.fillMaxWidth().background(colors.paper), Alignment.Center) {
                 Row(
                     Modifier.windowInsetsPadding(WindowInsets.navigationBars).widthIn(max = 520.dp).fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 14.dp, bottom = 16.dp),
-                    Arrangement.SpaceBetween, Alignment.CenterVertically,
-                ) { pickFromGallery(); shutter(); writeByHand() }
+                    Arrangement.SpaceEvenly, Alignment.CenterVertically,
+                ) { pickFromGallery(); writeByHand() }
             }
         }
     }

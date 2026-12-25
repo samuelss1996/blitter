@@ -1,11 +1,15 @@
 package es.soutullo.blitter.receipt
 
 import es.soutullo.blitter.model.ChargeKind
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 /** One word read in a photo. Coordinates are fractions of the width and the height. */
+@Serializable
 data class Word(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val confidence: Float = 1f)
 
 /** What was read in a photo. [ratio] is its height divided by its width. */
+@Serializable
 data class Page(val words: List<Word>, val ratio: Float)
 
 data class ReadItem(
@@ -21,6 +25,8 @@ data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
 
 data class Receipt(val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?) {
     val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
+    /** What the sum lacks or exceeds. */
+    val error get() = total?.let { abs(it - sum) }
     val balanced get() = items.isNotEmpty() && total != null && total == sum
 
     /** Where prices include taxes, the receipt also prints how much they are. They do not add to the total. */
