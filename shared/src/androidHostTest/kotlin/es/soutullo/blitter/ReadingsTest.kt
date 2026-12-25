@@ -56,7 +56,8 @@ class ReadingsTest {
             }
         }
         assertEquals(emptyList(), worse)
-        assertTrue(readings.getValue("07-largo-super_").count { it.items.size == 24 && it.balanced } >= 9)
+        assertTrue(readings.getValue("07-largo-super_").count { it.items.size == 24 && it.balanced } >= 10)
+        assertTrue(readings.getValue("07-largo-super_h").count { it.items.size == 24 && it.balanced } >= 3)
     }
 
     /** From one image to another at random, as with a hand that shakes. */
