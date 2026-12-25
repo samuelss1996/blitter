@@ -215,7 +215,7 @@
     <string name="trash_is_empty">The trash is empty</string>
     <string name="restore">Restore</string>
     <string name="delete_for_ever">Delete for ever</string>
-    <string name="restored">Bill restored</string>
+    <string name="no_undo">This cannot be undone.</string>
     <string name="erase">Delete app data</string>
     <string name="erase_title">Delete everything?</string>
     <string name="erase_all">Delete everything</string>
@@ -246,8 +246,16 @@
         <item quantity="other">It will be deleted for ever in %1$d days.</item>
     </plurals>
     <plurals name="bills_gone">
-        <item quantity="one">Bill deleted</item>
-        <item quantity="other">%1$d bills deleted</item>
+        <item quantity="one">Bill moved to the trash</item>
+        <item quantity="other">%1$d bills moved to the trash</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">Bill restored</item>
+        <item quantity="other">%1$d bills restored</item>
+    </plurals>
+    <plurals name="delete_chosen_title">
+        <item quantity="one">Delete the bill for ever?</item>
+        <item quantity="other">Delete %1$d bills for ever?</item>
     </plurals>
     <plurals name="start_with">
         <item quantity="one">Start with %1$d person</item>

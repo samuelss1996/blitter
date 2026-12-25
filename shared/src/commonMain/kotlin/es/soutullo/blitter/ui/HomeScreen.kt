@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,9 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,12 +130,8 @@ private fun HomeBar(app: App, bar: Bar, leaving: Boolean) = Row(
     val s = app.state
     when (bar) {
         Bar.SELECTION -> {
-            val count = s.selected.orEmpty().size
-            IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
-            val chosen = pluralStringResource(Res.plurals.chosen, count, count)
-            Say(if (bigLetters()) "$count" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
-            if (app.foundBills.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
-            Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = count > 0) { app.deleteSelected() }
+            Selection(app)
+            Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = !s.selected.isNullOrEmpty()) { app.deleteSelected() }
         }
         Bar.SEARCH -> {
             IconButton(Icon.CLOSE, stringResource(Res.string.close), Modifier.padding(end = 4.dp)) { app.closeTop() }
@@ -153,6 +151,16 @@ private fun HomeBar(app: App, bar: Bar, leaving: Boolean) = Row(
     }
 }
 
+/** How many are chosen, and all of them or none. */
+@Composable
+fun RowScope.Selection(app: App) {
+    val count = app.state.selected.orEmpty().size
+    IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
+    val chosen = pluralStringResource(Res.plurals.chosen, count, count)
+    Say(if (bigLetters()) "$count" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
+    if (app.listed.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
+}
+
 @Composable
 private fun NewBill(app: App) {
     val glow = colors.button.copy(alpha = if (colors.dark) 0f else 0.3f)
@@ -170,7 +178,8 @@ private fun NewBill(app: App) {
 /** A loose piece of paper, casting a shadow on the desk. */
 @Composable
 private fun Modifier.paper(tilt: Float): Modifier {
-    val rotated = rotate(tilt)
+    // Without a layer of its own: a ticket that leaves the list would lose it before fading out.
+    val rotated = drawWithContent { rotate(tilt) { this@drawWithContent.drawContent() } }
     val cast = if (colors.dark) rotated else rotated
         .dropShadow(TornPaper, Shadow(9.dp, Color.Black.copy(alpha = 0.11f), offset = DpOffset(0.dp, 5.dp)))
         .dropShadow(TornPaper, Shadow(1.dp, Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp)))

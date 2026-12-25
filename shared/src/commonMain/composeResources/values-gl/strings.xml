@@ -191,7 +191,7 @@
     <string name="trash_is_empty">A papeleira está baleira</string>
     <string name="restore">Recuperar</string>
     <string name="delete_for_ever">Eliminar para sempre</string>
-    <string name="restored">Conta recuperada</string>
+    <string name="no_undo">Non se pode desfacer.</string>
     <string name="erase">Borrar datos da app</string>
     <string name="erase_title">Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
@@ -222,8 +222,16 @@
         <item quantity="other">Bórrase para sempre en %1$d días.</item>
     </plurals>
     <plurals name="bills_gone">
-        <item quantity="one">Conta eliminada</item>
-        <item quantity="other">%1$d contas eliminadas</item>
+        <item quantity="one">Conta enviada á papeleira</item>
+        <item quantity="other">%1$d contas enviadas á papeleira</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">Conta recuperada</item>
+        <item quantity="other">%1$d contas recuperadas</item>
+    </plurals>
+    <plurals name="delete_chosen_title">
+        <item quantity="one">Eliminar a conta para sempre?</item>
+        <item quantity="other">Eliminar %1$d contas para sempre?</item>
     </plurals>
     <plurals name="start_with">
         <item quantity="one">Empezar con %1$d persoa</item>
