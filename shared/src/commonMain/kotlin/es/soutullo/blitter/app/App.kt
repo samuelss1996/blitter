@@ -74,17 +74,20 @@ class App(
         val old = state
         state = next
         if (next.screen is Screen.Camera && (next.screen !== old.screen || next.overlay != old.overlay)) startReading()
-        if (old.bills !== next.bills || old.recents !== next.recents) {
-            val before = old.bills.associateBy { it.id }
-            val changed = next.bills.filter { before[it.id] !== it }
-            val gone = before.keys - next.bills.mapTo(mutableSetOf()) { it.id }
+        if (old.bills !== next.bills || old.trash !== next.trash || old.recents !== next.recents) {
+            val before = (old.bills + old.trash).associateBy { it.id }
+            val now = next.bills + next.trash
+            val changed = now.filter { before[it.id] !== it }
+            val gone = before.keys - now.mapTo(mutableSetOf()) { it.id }
             if (changed.isNotEmpty() || gone.isNotEmpty() || old.recents != next.recents)
                 saver.save(changed, gone, next.recents.takeIf { it != old.recents })
         }
     }
 
     fun load(bills: List<Bill>, recents: Recents, settings: Settings, openBill: Long? = null) {
-        state = state.copy(bills = bills, recents = recents, settings = settings)
+        val (trash, live) = bills.partition { it.deleted != null }
+        state = state.copy(bills = live, trash = trash.sortedByDescending { it.deleted }, recents = recents, settings = settings)
+        if (trash.any { daysLeft(it) <= 0 }) set(state.copy(trash = state.trash.filter { daysLeft(it) > 0 }))
         if (openBill != null && state.bill == null) open(openBill)
     }
 
@@ -94,9 +97,10 @@ class App(
         words = new
         fun Bill.translated() = if (people.none { it.isMe && it.name != new.me }) this else copy(people = people.map { if (it.isMe) it.copy(name = new.me) else it })
         val bills = state.bills.map { it.translated() }
+        val trash = state.trash.map { it.translated() }
         val bill = state.bill?.translated()
         val recents = state.recents.calling(new.me)
-        if (bills != state.bills || bill != state.bill || recents != state.recents) set(state.copy(bills = bills, bill = bill, recents = recents, undo = null))
+        if (bills != state.bills || trash != state.trash || bill != state.bill || recents != state.recents) set(state.copy(bills = bills, trash = trash, bill = bill, recents = recents, undo = null))
     }
 
     /** Puts [bill] as the open one, and in the list once it has something. */
@@ -158,7 +162,13 @@ class App(
     fun deleteSelected() {
         val ids = state.selected.orEmpty()
         if (ids.isEmpty()) return
-        set(state.copy(bills = state.bills.filter { it.id !in ids }, selected = null, query = null).saying(Message.BillsGone(ids.size), state.copy(selected = null)))
+        set(state.throwing(ids).copy(selected = null, query = null).saying(Message.BillsGone(ids.size), state.copy(selected = null)))
+    }
+
+    private fun State.throwing(ids: Set<Long>): State {
+        val now = clock()
+        val (gone, left) = bills.partition { it.id in ids }
+        return copy(bills = left, trash = gone.map { it.copy(deleted = now) } + trash)
     }
 
     fun open(id: Long) {
@@ -277,9 +287,11 @@ class App(
     private fun blank(source: Source): Bill {
         val now = clock()
         // Coming back to take the photo again replaces what was read, but not what was done by hand.
-        val id = state.bill?.takeIf { it.isUntouched }?.id ?: maxOf(now, (state.bills.maxOfOrNull { it.id } ?: 0) + 1)
+        val id = state.bill?.takeIf { it.isUntouched }?.id ?: newId(now)
         return Bill(id, nameFor(now), now, money.code, source)
     }
+
+    private fun newId(now: Long) = maxOf(now, ((state.bills + state.trash).maxOfOrNull { it.id } ?: 0) + 1)
 
     private fun nameFor(date: Long) = words.billFrom.fill(dateText(date))
 
@@ -637,14 +649,14 @@ class App(
     fun duplicate() {
         val before = state.copy(overlay = null)
         val now = clock()
-        val copy = bill.copy(id = maxOf(now, state.bills.maxOf { it.id } + 1), name = words.copyOf.fill(bill.name), date = now)
+        val copy = bill.copy(id = newId(now), name = words.copyOf.fill(bill.name), date = now)
         val next = state.copy(bills = listOf(copy) + state.bills)
         set(next.at(Screen.Home).copy(bill = null, opened = false, expanded = null).saying(Message.Duplicated, before))
     }
 
     fun delete() {
         val before = state.copy(overlay = null)
-        val next = state.copy(bills = state.bills.filter { it.id != bill.id })
+        val next = state.throwing(setOf(bill.id))
         set(next.at(Screen.Home).copy(bill = null, opened = false, expanded = null).saying(Message.BillsGone(1), before))
     }
 
@@ -661,11 +673,27 @@ class App(
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
     fun vibration(on: Boolean) = settings(state.settings.copy(vibration = on))
-    val hasData get() = state.bills.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.equals(words.me, ignoreCase = true) }
+    val hasData get() = state.bills.isNotEmpty() || state.trash.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.equals(words.me, ignoreCase = true) }
     fun eraseAll() {
-        home(state.copy(bills = emptyList(), recents = Recents(all = listOf(words.me), me = words.me)))
+        home(state.copy(bills = emptyList(), trash = emptyList(), recents = Recents(all = listOf(words.me), me = words.me)))
         erased()
     }
+
+    // Trash
+
+    fun trash() = set(state.at(Screen.Trash))
+
+    /** Until it is deleted for ever, counting today. */
+    fun daysLeft(b: Bill) = ((b.deleted ?: clock()) + DAYS_IN_TRASH * DAY - clock() + DAY - 1).floorDiv(DAY).toInt()
+
+    fun restore(id: Long) {
+        val b = state.trash.firstOrNull { it.id == id } ?: return
+        val before = state.copy(overlay = null)
+        set(before.copy(bills = (state.bills + b.copy(deleted = null)).sortedByDescending { it.date }, trash = state.trash - b).saying(Message.Restored, before))
+    }
+
+    fun deleteForEver(id: Long) = set(state.copy(trash = state.trash.filter { it.id != id }, overlay = null, undo = null))
+    fun emptyTrash() = set(state.copy(trash = emptyList(), overlay = null, undo = null))
 
     /** Ads were just removed: nothing to wait for. */
     fun adsGone() { if (state.screen is Screen.Ad) showBill() else if (state.overlay == Overlay.RemoveAds) show(null) }
@@ -684,6 +712,7 @@ class App(
             else -> when (val screen = s.screen) {
                 Screen.Home -> {}
                 Screen.Settings -> home()
+                Screen.Trash -> settings()
                 is Screen.Currency -> set(s.copy(screen = screen.from))
                 is Screen.Camera -> if (screen.rest) set(s.at(Screen.Camera()).copy(overlay = Overlay.NoTotal)) else leaveCamera()
                 is Screen.Review -> tidied(s).let { t ->
@@ -729,6 +758,8 @@ class App(
     companion object {
         const val AD_SECONDS = 5
         const val BILLS_TO_REVIEW = 3
+        const val DAYS_IN_TRASH = 30
+        private const val DAY = 24 * 60 * 60 * 1000L
         /** One reading may fail for other reasons. */
         private const val MAX_FAILURES = 3
     }

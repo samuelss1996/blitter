@@ -90,7 +90,9 @@ fun HomeScreen(app: App, platform: Platform) {
                 GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize().selecting(held).semantics { isTraversalGroup = true; traversalIndex = 1f }, grid,
                 contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 12.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b -> BillTicket(app, platform, b, i, Modifier.animateItem()) { held.hold(b.id) } } }
+            ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b ->
+                BillTicket(platform, b, i, Modifier.animateItem(), chosen = s.selected?.contains(b.id), onHold = { held.hold(b.id) }) { if (s.selected != null) app.select(b.id) else app.open(b.id) }
+            } }
             if (found.isEmpty()) Box(Modifier.fillMaxSize().afterTickets(app)) {
                 if (empty) Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
                 else Say(stringResource(Res.string.search_none), Modifier.fillMaxWidth().padding(40.dp), color = colors.faded, align = TextAlign.Center)
@@ -99,11 +101,11 @@ fun HomeScreen(app: App, platform: Platform) {
     }
 }
 
-private val SIDE = 18.dp
+val SIDE = 18.dp
 
 /** What takes the place of the tickets appears once they are gone. The first time there were none. */
 @Composable
-private fun Modifier.afterTickets(app: App): Modifier {
+fun Modifier.afterTickets(app: App): Modifier {
     val still = LocalStill.current || app.still
     val shown = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(APPEAR, delayMillis = LEAVE)) }
@@ -165,26 +167,23 @@ private fun Modifier.paper(tilt: Float): Modifier {
 
 private val tilts = floatArrayOf(-1.2f, 0.9f, 0.7f, -0.8f, 1.1f, -0.6f)
 
+/** [note] takes the place of what is missing. [chosen]: null when not selecting. */
 @Composable
-private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, modifier: Modifier, onHold: () -> Unit) {
-    val choosing = app.state.selected
-    val chosen = choosing != null && bill.id in choosing
+fun BillTicket(platform: Platform, bill: Bill, place: Int, modifier: Modifier, note: String? = null, chosen: Boolean? = null, onHold: (() -> Unit)? = null, action: () -> Unit) {
     val money = remember(bill.currency) { platform.money(bill.currency) }
     val split = remember(bill) { Split(bill) }
-    val missing = missing(bill, split, money::text)
+    val missing = note ?: missing(bill, split, money::text)
     val day = if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date)
     val status = missing ?: pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)
     val total = money.text(if (bill.step == Step.DONE) split.total else bill.total)
-    val circle = animateFloatAsState(if (chosen) 1f else 0f, if (LocalStill.current) snap() else tween(if (chosen) 260 else 120, easing = LinearEasing))
+    val circle = animateFloatAsState(if (chosen == true) 1f else 0f, if (LocalStill.current) snap() else tween(if (chosen == true) 260 else 120, easing = LinearEasing))
     Column(
         modifier.circled(colors.pen, place) { circle.value }.paper(tilts[place % tilts.size])
-            .tap(role = if (choosing != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose), onLong = onHold) {
-                if (choosing != null) app.select(bill.id) else app.open(bill.id)
-            }
+            .tap(role = if (chosen != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose).takeIf { onHold != null }, onLong = onHold, action = action)
             // Said whole, even if «New bill» covers part of it.
             .clearAndSetSemantics {
                 contentDescription = "$day, ${bill.name}, $status, $total"
-                if (choosing != null) toggleableState = ToggleableState(chosen)
+                if (chosen != null) toggleableState = ToggleableState(chosen)
             }
             .heightIn(min = 158.dp).padding(start = 9.dp, end = 9.dp, top = 16.dp, bottom = 20.dp),
         Arrangement.SpaceBetween, Alignment.CenterHorizontally,

@@ -24,6 +24,7 @@ sealed interface Screen {
     data object Summary : Screen
     data object AddPerson : Screen
     data object Settings : Screen
+    data object Trash : Screen
 
     /** Choosing the currency of the open bill or, from the settings, the usual one. */
     data class Currency(val from: Screen) : Screen
@@ -45,6 +46,9 @@ sealed interface Overlay {
     data object RemoveAds : Overlay
     data object Theme : Overlay
     data object EraseAll : Overlay
+    /** What to do with a bill of the trash. */
+    data class Deleted(val bill: Long) : Overlay
+    data object EmptyTrash : Overlay
     /** There is no mail app. */
     data object NoMail : Overlay
 }
@@ -64,6 +68,7 @@ sealed interface Message {
     data object AllUnmarked : Message
     data object Duplicated : Message
     data class BillsGone(val count: Int) : Message
+    data object Restored : Message
     data class RecentGone(val name: String) : Message
     data object Rounded : Message
 }
@@ -84,6 +89,8 @@ data class State(
     val screen: Screen = Screen.Home,
     val overlay: Overlay? = null,
     val bills: List<Bill> = emptyList(),
+    /** Deleted not long ago. Last ones first. */
+    val trash: List<Bill> = emptyList(),
     val bill: Bill? = null,
     val recents: Recents = Recents(),
     val settings: Settings = Settings(),

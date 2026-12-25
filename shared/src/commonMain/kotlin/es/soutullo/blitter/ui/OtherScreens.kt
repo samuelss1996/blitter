@@ -52,6 +52,7 @@ import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -139,6 +140,7 @@ fun SettingsScreen(app: App, platform: Platform) {
             else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
             Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
             if (platform.hasPrivacyPolicy) Option(stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
+            Option(stringResource(Res.string.trash), pluralStringResource(Res.plurals.trash_help, App.DAYS_IN_TRASH, App.DAYS_IN_TRASH)) { app.trash() }
             if (app.hasData) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
             Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
         }

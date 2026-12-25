@@ -456,6 +456,34 @@ class AppTest {
         assertEquals(setOf("Uno", "Dos", "Cuatro", "Cinco", "Tres"), state.bills.filter { it.id in state.selected!! }.map { it.name }.toSet())
     }
 
+    @Test
+    fun theTrash() = with(app()) {
+        finished(); finish()
+        val first = state.bills.single()
+        open(first.id); delete()
+        assertEquals(first.id, state.trash.single().id)
+        assertEquals(1, saved.size)
+        // Another one made at the same time is a different one.
+        time = first.id
+        photo("Uno | 1,00", "Total | 1,00"); reviewDone(); togglePerson("Ana"); finishLater()
+        assertTrue(state.bills.single().id != first.id)
+        settings(); trash()
+        restore(first.id)
+        assertEquals(setOf(first.id, first.id + 1), state.bills.mapTo(mutableSetOf()) { it.id })
+        assertEquals(first, saved[first.id])
+        undo(); assertEquals(1, state.trash.size)
+        assertEquals(App.DAYS_IN_TRASH, daysLeft(state.trash.single()))
+
+        val day = 24 * 60 * 60 * 1000L
+        time += 29 * day
+        val later = app().apply { load(saved.values.toList(), recents, state.settings) }
+        assertEquals(1, later.state.trash.size)
+        assertEquals(1, later.daysLeft(later.state.trash.single()))
+        time += day
+        app().load(saved.values.toList(), recents, state.settings)
+        assertEquals(listOf(first.id + 1), saved.keys.toList())
+    }
+
     /** "Yo" and "Persona 4" are what they are, also after changing the language of the phone. */
     @Test
     fun peopleInAnotherLanguage() = with(app()) {
@@ -527,19 +555,19 @@ class AppTest {
         finished(); duplicate()
         assertEquals(listOf("Copia de CASA PEPA", "CASA PEPA"), state.bills.map { it.name })
         undo()
-        assertEquals(1, saved.size)
+        assertEquals(1, saved.values.count { it.deleted == null })
         assertEquals(Screen.Summary, state.screen)
         delete()
-        assertTrue(saved.isEmpty())
+        assertTrue(saved.values.all { it.deleted != null })
         undo()
-        assertEquals(1, saved.size)
+        assertEquals(1, saved.values.count { it.deleted == null })
         finish(); photo("Uno | 1,00", "Total | 1,00"); reviewDone(); back(); back(); back()
         search(); search("casa")
         assertEquals(1, foundBills.size)
         closeTop()
         state.bills.forEach { select(it.id) }
         deleteSelected()
-        assertTrue(saved.isEmpty())
+        assertTrue(saved.values.all { it.deleted != null })
         undo()
         eraseAll()
         assertTrue(saved.isEmpty() && erased)
@@ -615,7 +643,7 @@ class AppTest {
         with(old) { expand(1); duplicate(); delete(); back(); settings(); focusOn(Focus.BillName) }
         assertEquals(before, old.state)
         assertEquals(now, state)
-        assertEquals(state.bills.associateBy { it.id }, saved.toMap())
+        assertEquals((state.bills + state.trash).associateBy { it.id }, saved.toMap())
     }
 
     /** Another app shares a photo while a bill is half done. */
@@ -683,7 +711,7 @@ class AppTest {
                     assertEquals(ids.distinct(), ids)
                     assertTrue(ids.all { it < b.nextId })
                 }
-                assertEquals(app.state.bills.associateBy { it.id }, saved.toMap(), "seed $seed")
+                assertEquals((app.state.bills + app.state.trash).associateBy { it.id }, saved.toMap(), "seed $seed")
                 if (app.state.screen == Screen.Home) assertTrue(app.state.bills.none { it.isEmpty }, "seed $seed")
             }
             saved.clear(); noAds = true
@@ -734,7 +762,8 @@ class AppTest {
                 8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it) }; else -> finish()
             }
             Screen.AddPerson -> addLate(text)
-            Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); else -> defaultTip(text) }
+            Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); in 6..9 -> trash(); else -> defaultTip(text) }
+            Screen.Trash -> any(state.trash.map { it.id.toInt() }).let { id -> when (r.nextInt(6)) { 0 -> emptyTrash(); 1 -> deleteForEver(id?.toLong() ?: 0); 2, 3 -> restore(id?.toLong() ?: 0); else -> back() } }
             is Screen.Currency -> currency(monies.random(r).code)
         }
     }

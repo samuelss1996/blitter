@@ -71,6 +71,7 @@ private fun Screens(app: App, platform: Platform) {
                     Screen.Summary -> SummaryScreen(shown, platform)
                     Screen.AddPerson -> AddPersonScreen(shown)
                     Screen.Settings -> SettingsScreen(shown, platform)
+                    Screen.Trash -> TrashScreen(shown, platform)
                     is Screen.Currency -> CurrencyScreen(shown, platform)
                 }
             }

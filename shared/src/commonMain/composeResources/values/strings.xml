@@ -206,11 +206,19 @@
     <string name="contact">Contact</string>
     <string name="contact_help">Bugs, ideas or questions</string>
     <string name="privacy">Privacy policy</string>
+    <string name="trash">Trash</string>
+    <string name="empty_trash">Empty</string>
+    <string name="empty_trash_title">Empty the trash?</string>
+    <string name="empty_trash_help">Its bills will be deleted for ever.</string>
+    <string name="trash_is_empty">The trash is empty</string>
+    <string name="restore">Restore</string>
+    <string name="delete_for_ever">Delete for ever</string>
+    <string name="restored">Bill restored</string>
     <string name="erase">Delete app data</string>
     <string name="erase_help">It includes all the bills and recent names</string>
     <string name="erase_title">Delete everything?</string>
     <string name="erase_all">Delete everything</string>
-    <string name="erase_message">All the bills and recent names will be deleted. This cannot be undone.</string>
+    <string name="erase_message">All the bills, the ones in the trash and the recent names will be deleted. This cannot be undone.</string>
 
     <string name="no_mail_title">There is no mail app</string>
     <string name="no_mail_help">Write to me from anywhere at %1$s</string>
@@ -227,6 +235,18 @@
     <plurals name="chosen">
         <item quantity="one">%1$d chosen</item>
         <item quantity="other">%1$d chosen</item>
+    </plurals>
+    <plurals name="trash_help">
+        <item quantity="one">Bills deleted in the last day</item>
+        <item quantity="other">Bills deleted in the last %1$d days</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <plurals name="gone_in">
+        <item quantity="one">It will be deleted for ever in %1$d day.</item>
+        <item quantity="other">It will be deleted for ever in %1$d days.</item>
     </plurals>
     <plurals name="bills_gone">
         <item quantity="one">Bill deleted</item>

@@ -66,6 +66,7 @@ private val Screen.place get() = Place(this::class, when (this) {
     Screen.Summary -> 1_002
     Screen.AddPerson -> 1_003
     is Screen.Currency -> 1_005
+    Screen.Trash -> 2
 })
 
 /** Remembers how something was the last time it could be used. */

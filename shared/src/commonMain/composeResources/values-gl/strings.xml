@@ -182,11 +182,19 @@
     <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas ou dúbidas</string>
     <string name="privacy">Política de privacidade</string>
+    <string name="trash">Papeleira</string>
+    <string name="empty_trash">Baleirar</string>
+    <string name="empty_trash_title">Baleirar a papeleira?</string>
+    <string name="empty_trash_help">As súas contas bórranse para sempre.</string>
+    <string name="trash_is_empty">A papeleira está baleira</string>
+    <string name="restore">Recuperar</string>
+    <string name="delete_for_ever">Eliminar para sempre</string>
+    <string name="restored">Conta recuperada</string>
     <string name="erase">Borrar datos da app</string>
     <string name="erase_help">Inclúe todas as contas e nomes recentes</string>
     <string name="erase_title">Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
-    <string name="erase_message">Bórranse todas as contas e os nomes recentes. Non se pode desfacer.</string>
+    <string name="erase_message">Bórranse todas as contas, as da papeleira e os nomes recentes. Non se pode desfacer.</string>
 
     <string name="no_mail_title">Non hai app de correo</string>
     <string name="no_mail_help">Escríbeme desde onde queiras a %1$s</string>
@@ -203,6 +211,18 @@
     <plurals name="chosen">
         <item quantity="one">%1$d elixida</item>
         <item quantity="other">%1$d elixidas</item>
+    </plurals>
+    <plurals name="trash_help">
+        <item quantity="one">Contas eliminadas no último día</item>
+        <item quantity="other">Contas eliminadas nos últimos %1$d días</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">Queda %1$d día</item>
+        <item quantity="other">Quedan %1$d días</item>
+    </plurals>
+    <plurals name="gone_in">
+        <item quantity="one">Bórrase para sempre en %1$d día.</item>
+        <item quantity="other">Bórrase para sempre en %1$d días.</item>
     </plurals>
     <plurals name="bills_gone">
         <item quantity="one">Conta eliminada</item>
