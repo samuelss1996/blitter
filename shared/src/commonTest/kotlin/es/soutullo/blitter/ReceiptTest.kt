@@ -172,6 +172,18 @@ class ReceiptTest {
         assertTrue(read("Uno | 1,00", "Dos | 2,00", "Tres | 3,00", "Cuatro | 4,00", "Total | 10,00", tilt = tilt).balanced, "$tilt")
     }
 
+    /** With another tilt each name goes with the price of the next line, and a total between blank lines with none. */
+    @Test
+    fun keepsTheTotalWhenAProductIsMisread() {
+        val r = read(
+            "Pan | 1,00", "Vino | 12,00", "Pulpo | 19,00", "Queso | 7,00", "", "TOTAL | 38,00", "",
+            "V. comercio | 38,00", "Efectivo | 50,00", "Entregado | 50,00", "Cambio | 12,00",
+        )
+        assertEquals(3_800L, r.total)
+        assertEquals(listOf("Pan", "Vino", "Pulpo", "Queso"), r.items.map { it.name })
+        assertFalse(r.balanced)
+    }
+
     @Test
     fun doesNotHideWhatIsWrong() {
         assertFalse(read("Uno | 1,00", "Dos | 2,00", "Total | 5,00").balanced)

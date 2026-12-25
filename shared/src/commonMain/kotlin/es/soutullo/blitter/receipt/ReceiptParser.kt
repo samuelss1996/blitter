@@ -17,7 +17,25 @@ class ReceiptParser(private val digits: Int) {
             if (receipt.balanced) return receipt
             read += receipt
         }
-        return read.maxBy { it.items.size * 2 + if (it.total != null) 1 else 0 }
+        return withTotalOfOther(read) ?: closest(read)
+    }
+
+    /** With one tilt the products are right and with another one the total is. What comes after it, like the cash, looks like products. */
+    private fun withTotalOfOther(read: List<Receipt>): Receipt? {
+        val totals = read.mapNotNull { it.total }.distinct()
+        // With less products than others, each name may have the price of the next line and add up by chance.
+        val least = maxOf(2, read.filter { it.total != null }.maxOfOrNull { it.items.size } ?: 0)
+        for (receipt in read) if (receipt.total == null) for (total in totals) for (size in receipt.items.size downTo least) {
+            receipt.copy(items = receipt.items.take(size), total = total).let { if (it.balanced) return it }
+        }
+        return null
+    }
+
+    /** Some product was misread. More lines are not better if they are the ones after a total that was lost. */
+    private fun closest(read: List<Receipt>): Receipt {
+        val most = read.maxOf { it.items.size }
+        val found = read.filter { (it.total ?: 0L) > 0 && it.items.size >= maxOf(most - LINES_AFTER_TOTAL, (most + 1) / 2) }.ifEmpty { read }
+        return found.maxWith(compareBy<Receipt> { it.items.size }.thenByDescending { it.error ?: 0L })
     }
 
     /** Without other papers, or columns after the prices. Null if there is nothing there. */
@@ -206,6 +224,8 @@ class ReceiptParser(private val digits: Int) {
 
     private companion object {
         const val STEP = 0.005f
+        /** The cash, the change, the card... */
+        const val LINES_AFTER_TOTAL = 4
         const val NAME_CONFIDENCE = 0.45f
         const val PRICE_CONFIDENCE = 0.55f
         val MINUS = listOf("-", "−", "–", "—")
