@@ -1,7 +1,6 @@
 package es.soutullo.blitter.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,15 +24,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +59,7 @@ fun HomeScreen(app: App, platform: Platform) {
     val s = app.state
     val empty = s.bills.isEmpty()
     Page(
+        "Blitter",
         background = colors.desk,
         header = { HomeBar(app, empty) },
         over = {
@@ -65,7 +72,8 @@ fun HomeScreen(app: App, platform: Platform) {
             empty -> Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
             found.isEmpty() -> Say(stringResource(Res.string.search_none), Modifier.fillMaxWidth().padding(40.dp), color = colors.faded, align = TextAlign.Center)
             else -> LazyVerticalGrid(
-                GridCells.Adaptive(140.dp), Modifier.fillMaxSize(),
+                // Screen readers go to «New bill» before all the tickets.
+                GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize().semantics { isTraversalGroup = true; traversalIndex = 1f },
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b -> BillTicket(app, platform, b, i, Modifier.animateItem()) } }
@@ -80,14 +88,14 @@ private fun HomeBar(app: App, empty: Boolean) {
         when {
             s.selected != null -> {
                 IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
-                Say(pluralStringResource(Res.plurals.chosen, s.selected.size, s.selected.size), Modifier.weight(1f), 16f, weight = FontWeight.SemiBold)
+                Say(pluralStringResource(Res.plurals.chosen, s.selected.size, s.selected.size), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
                 Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = s.selected.isNotEmpty()) { app.deleteSelected() }
             }
             s.query != null -> {
                 IconButton(Icon.CLOSE, stringResource(Res.string.close), Modifier.padding(end = 4.dp)) { app.closeTop() }
                 val letters = LocalLetters.current
                 Field(
-                    s.query, { app.search(it) }, letters.plain(18f, colors.ink, FontWeight.Medium), stringResource(Res.string.search_hint), Modifier.weight(1f).height(48.dp),
+                    s.query, { app.search(it) }, letters.plain(18f, colors.ink, FontWeight.Medium), stringResource(Res.string.search_hint), Modifier.weight(1f).height(tall(48.dp, 24f)),
                     hint = stringResource(Res.string.search_hint), hintStyle = letters.plain(18f, colors.hint), action = ImeAction.Search, wanted = true,
                 )
             }
@@ -133,27 +141,28 @@ private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, mod
     val money = remember(bill.currency) { platform.money(bill.currency) }
     val split = remember(bill) { Split(bill) }
     val missing = missing(bill, split, money::text)
+    val day = if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date)
+    val status = missing ?: pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)
+    val total = money.text(if (bill.step == Step.DONE) split.total else bill.total)
     Column(
         modifier.then(if (chosen) Modifier.circled(colors.pen, place) else Modifier).paper(tilts[place % tilts.size])
-            .combinedClickable(
-                role = if (choosing != null) Role.Checkbox else Role.Button,
-                onLongClick = { app.select(bill.id) }, onClick = { if (choosing != null) app.select(bill.id) else app.open(bill.id) },
-                interactionSource = null, indication = null,
-            )
-            .semantics(mergeDescendants = true) { if (choosing != null) selected = chosen }
+            .tap(role = if (choosing != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose), onLong = { app.select(bill.id) }) {
+                if (choosing != null) app.select(bill.id) else app.open(bill.id)
+            }
+            // Said whole, even if «New bill» covers part of it.
+            .clearAndSetSemantics {
+                contentDescription = "$day, ${bill.name}, $status, $total"
+                if (choosing != null) toggleableState = ToggleableState(chosen)
+            }
             .heightIn(min = 158.dp).padding(start = 9.dp, end = 9.dp, top = 16.dp, bottom = 20.dp),
         Arrangement.SpaceBetween, Alignment.CenterHorizontally,
     ) {
-        Printed(
-            if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date),
-            size = 12f, color = colors.faded, lines = 1,
-        )
+        Printed(day, size = 12f, color = colors.faded, lines = 1)
         Box(Modifier.padding(top = 6.dp, bottom = 4.dp).heightIn(min = 38.dp), Alignment.Center) { Printed(bill.name, size = 15f, align = TextAlign.Center, lines = 2, color = colors.ink) }
         if (missing != null) Written(missing, size = 19f, align = TextAlign.Center)
-        else Printed(pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size), size = 12f, color = colors.faded, lines = 1)
+        else Printed(status, size = 12f, color = colors.faded, lines = 1)
         Printed(
-            money.text(if (bill.step == Step.DONE) split.total else bill.total),
-            Modifier.padding(top = 10.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 9.dp), 17f, bold = true, align = TextAlign.Center, lines = 1,
+            total, Modifier.padding(top = 10.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 9.dp), 17f, bold = true, align = TextAlign.Center, lines = 1,
         )
     }
 }

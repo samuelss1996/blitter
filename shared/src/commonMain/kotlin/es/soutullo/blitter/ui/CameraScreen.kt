@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -32,9 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -56,17 +58,25 @@ private val DarkRoom = Color(0xFF111111)
 
 @Composable
 fun CameraScreen(app: App, platform: Platform) {
+    val name = stringResource(Res.string.new_bill)
+    Box(Modifier.fillMaxSize().semantics { paneTitle = name }) { Camera(app, platform) }
+}
+
+@Composable
+private fun Camera(app: App, platform: Platform) {
     val s = app.state
+    val given = (s.screen as? Screen.Camera)?.given == true
     /** The camera does not open while it is only seen behind another page that may leave. */
-    var opened by remember { mutableStateOf(!app.still) }
-    LaunchedEffect(app) { if (!app.still) opened = true }
+    var opened by remember { mutableStateOf(!app.still && !given) }
+    LaunchedEffect(app, given) { if (!app.still && !given) opened = true }
     val now by rememberUpdatedState(app)
+    val feel = LocalHapticFeedback.current
     val rest = (s.screen as? Screen.Camera)?.rest == true
     var caught by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Int, Photo?>?>(null) }
     var turn by remember { mutableIntStateOf(0) }
-    val permission = platform.camera.permission(opened)
+    val permission = platform.camera.permission(opened && s.overlay == null)
     val onPhoto = { photo: Photo? -> result = turn++ to photo }
     val gallery = platform.camera.gallery(onPhoto) { reading = true }
 
@@ -81,12 +91,15 @@ fun CameraScreen(app: App, platform: Platform) {
             return@LaunchedEffect
         }
         // Long enough to read that it worked.
-        if (app.sight == Sight.GOT_IT) delay(650)
+        if (app.sight == Sight.GOT_IT) delay(650) else if (caught) feel.performHapticFeedback(HapticFeedbackType.Confirm)
         app.photoTaken(app.best(first, photo.second))
         first = null; caught = false; reading = false; result = null
     }
 
-    if (!permission.granted) NoPermission(app, permission.ask, gallery)
+    // The user looks at the receipt, not at the screen.
+    LaunchedEffect(app.sight) { if (app.sight == Sight.GOT_IT && opened) feel.performHapticFeedback(HapticFeedbackType.Confirm) }
+
+    if (!permission.granted && !given) NoPermission(app, permission.ask, gallery)
     else {
         if (opened) platform.WhiteStatusBar()
         var torch by remember { mutableStateOf(false) }
@@ -117,7 +130,7 @@ fun CameraScreen(app: App, platform: Platform) {
                 }
                 val help = when {
                     got -> Res.string.got_it
-                    reading || caught -> Res.string.reading
+                    reading || caught || given -> Res.string.reading
                     app.sight == Sight.NO_READER -> Res.string.no_reader
                     app.sight == Sight.RECEIPT -> Res.string.reading_receipt
                     rest -> Res.string.photo_rest_tip
@@ -180,7 +193,7 @@ private fun OtherWays(app: App, gallery: () -> Unit) = Row(Modifier.fillMaxWidth
 @Composable
 private fun RoundButton(icon: Icon, label: String, on: Boolean? = null, action: () -> Unit) = Box(
     Modifier.size(48.dp).tap(label, action = action).background(if (on == true) Color.White else Color(0x88000000), CircleShape)
-        .semantics { contentDescription = label; if (on != null) toggleableState = if (on) ToggleableState.On else ToggleableState.Off },
+        .semantics { if (on != null) toggleableState = ToggleableState(on) },
     Alignment.Center,
 ) { Drawing(icon, color = if (on == true) Color.Black else Color.White) }
 

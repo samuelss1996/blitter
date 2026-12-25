@@ -30,13 +30,14 @@ class AppTest {
     private var noAds = true
     private var time = 1_000L
     private var erased = false
+    private var reviews = 0
 
     private val monies = listOf(euro, euro.copy(code = "JPY", symbol = "¥", digits = 0), euro.copy(code = "KWD", symbol = "KWD", digits = 3), euro.copy(code = "GBP", symbol = "£"))
     private fun app() = App({ time++ }, { code -> monies.first { it.code == code } }, { euro }, { "24/12/2026" }, { noAds }, { bills, gone, names ->
         bills.forEach { saved[it.id] = it }
         saved.keys -= gone.toSet()
         if (names != null) recents = names
-    }, erased = { erased = true }).apply {
+    }, erased = { erased = true }, askForReview = { reviews++ }).apply {
         load(emptyList(), recents, state.settings)
         speak(Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %"))
     }
@@ -576,6 +577,34 @@ class AppTest {
         assertEquals(state.bills.associateBy { it.id }, saved.toMap())
     }
 
+    /** Another app shares a photo while a bill is half done. */
+    @Test
+    fun aPhotoFromAnotherApp() = with(app()) {
+        newBill(); byHand(); nameLine(1, "Pan"); amountLine(1, "2")
+        photoComing()
+        assertEquals(Screen.Camera(given = true), state.screen)
+        assertEquals(listOf("Pan"), state.bills.single().lines.map { it.name })
+        photoGiven(Photo("a", page(*receipt)))
+        assertTrue(state.screen is Screen.Review)
+        assertEquals(2, state.bills.size)
+
+        // The camera is there if it cannot be read, and only then.
+        photoComing(); photoGiven(null)
+        assertEquals(Screen.Camera(), state.screen)
+        assertEquals(Overlay.NotRead, state.overlay)
+
+        // Leaving before it is read.
+        photoComing(); back(); photoGiven(Photo("a", page(*receipt)))
+        assertEquals(Screen.Home, state.screen)
+        newBill(); photoGiven(Photo("a", page(*receipt)))
+        assertEquals(Screen.Camera(), state.screen)
+    }
+
+    @Test
+    fun oneReview() = with(app()) {
+        repeat(5) { finished(); assertEquals(minOf(it, App.BILLS_TO_REVIEW), state.settings.finished); finish(); assertEquals(if (it < 2) 0 else 1, reviews) }
+    }
+
     /** Looking at where back leads does not go there. */
     @Test
     fun lookingBack() = with(app()) {
@@ -623,6 +652,7 @@ class AppTest {
     private fun App.step(r: Random, text: String, any: (List<Int>) -> Int?) {
         if (r.nextInt(12) == 0) return beforeThis().let { there -> back(); if (!still) assertEquals(there, state) }
         if (r.nextInt(12) == 0) return undo()
+        if (r.nextInt(60) == 0) { photoComing(); return if (r.nextBoolean()) photoGiven(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")))[r.nextInt(3)]) else Unit }
         when (val o = state.overlay) {
             Overlay.NoTotal -> return if (r.nextBoolean()) photoOfTheRest() else photoIsComplete()
             is Overlay.WhoTook -> { giveTo(o.line, any(bill.people.map { it.id } + -1).takeIf { it != -1 }); if (r.nextBoolean()) show(null); return }

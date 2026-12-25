@@ -160,6 +160,7 @@
     <string name="duplicated">Conta duplicada</string>
     <string name="share_name">%1$s: %2$s</string>
     <string name="no_tip">Sem</string>
+    <string name="without_tip">Sem gorjeta</string>
     <string name="percentage">Porcentagem</string>
     <string name="round_to">Arredondar para %1$s</string>
     <string name="tip_has_service">A nota já tem serviço</string>
@@ -182,6 +183,14 @@
     <string name="erase_title">Apagar tudo?</string>
     <string name="erase_all">Apagar tudo</string>
 
+    <string name="no_mail_title">Não há app de e-mail</string>
+    <string name="no_mail_help">Escreva para mim de onde quiser: %1$s</string>
+    <string name="copy_address">Copiar o endereço</string>
+    <string name="choose">Selecionar</string>
+    <string name="turn_spoken">Pessoa %1$d de %2$d</string>
+    <string name="price_of">Preço de %1$s</string>
+    <string name="doubtful">Pode estar mal lido</string>
+    <string name="in_photo">Como aparece na foto</string>
     <plurals name="people">
         <item quantity="one">%1$d pessoa</item>
         <item quantity="other">%1$d pessoas</item>

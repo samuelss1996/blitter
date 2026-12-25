@@ -41,6 +41,7 @@ class App(
     private val saveSettings: (Settings) -> Unit = {},
     /** Everything was erased: also what is not in the [State]. */
     private val erased: () -> Unit = {},
+    private val askForReview: () -> Unit = {},
     initial: State = State(),
     /** Only to look at: nothing changes it. */
     val still: Boolean = false,
@@ -155,7 +156,14 @@ class App(
 
     /** A bill left without anything is not kept. */
     private fun home(from: State = state) = set(from.at(Screen.Home).copy(bills = from.bills.filter { it.id != from.bill?.id || !from.bill.isEmpty }, bill = null, opened = false, expanded = null, waiting = null, waitingPhotos = emptyList()))
-    fun finish() = home()
+
+    /** After a few bills, and only once, asks for a review. */
+    fun finish() {
+        home()
+        if (state.settings.finished >= BILLS_TO_REVIEW) return
+        settings(state.settings.copy(finished = state.settings.finished + 1))
+        if (state.settings.finished == BILLS_TO_REVIEW) askForReview()
+    }
 
     fun settings() = set(state.at(Screen.Settings))
     fun show(overlay: Overlay?) = set(state.copy(overlay = overlay, undo = null))
@@ -163,6 +171,20 @@ class App(
     // Photo
 
     fun newBill() = set(state.at(Screen.Camera()).copy(bill = null, opened = false, query = null, selected = null))
+
+    /** Another app is giving a photo. What was open stays in the list, to go on later. */
+    fun photoComing() {
+        home(tidied(tidiedPeople(state)))
+        set(state.at(Screen.Camera(given = true)).copy(query = null, selected = null))
+    }
+
+    /** Nothing happens if the user already left. */
+    fun photoGiven(photo: Photo?) {
+        if ((state.screen as? Screen.Camera)?.given != true) return
+        photoTaken(photo)
+        // If it did not work, the camera is there to take another one.
+        if (state.screen is Screen.Camera) state = state.copy(screen = Screen.Camera())
+    }
 
     private var scanner = Scanner()
     private var failures = 0
@@ -177,7 +199,7 @@ class App(
 
     /** Called for each image of the camera, with what was read in it or null if the reader does not work. */
     fun read(page: Page?): Scan {
-        if (still || state.screen !is Screen.Camera || state.overlay != null) return Scan.NOTHING
+        if (still || (state.screen as? Screen.Camera)?.given != false || state.overlay != null) return Scan.NOTHING
         if (page == null) {
             if (++failures >= MAX_FAILURES) sight = Sight.NO_READER
             return Scan.NOTHING
@@ -683,6 +705,7 @@ class App(
 
     companion object {
         const val AD_SECONDS = 5
+        const val BILLS_TO_REVIEW = 3
         /** One reading may fail for other reasons. */
         private const val MAX_FAILURES = 3
     }

@@ -182,6 +182,7 @@
 
     <!-- Tip -->
     <string name="no_tip">None</string>
+    <string name="without_tip">No tip</string>
     <string name="percentage">Percentage</string>
     <string name="round_to">Round to %1$s</string>
     <string name="tip_has_service">The receipt already has a service charge</string>
@@ -206,6 +207,14 @@
     <string name="erase_title">Delete everything?</string>
     <string name="erase_all">Delete everything</string>
 
+    <string name="no_mail_title">There is no mail app</string>
+    <string name="no_mail_help">Write to me from anywhere at %1$s</string>
+    <string name="copy_address">Copy the address</string>
+    <string name="choose">Select</string>
+    <string name="turn_spoken">Person %1$d of %2$d</string>
+    <string name="price_of">Price of %1$s</string>
+    <string name="doubtful">May be misread</string>
+    <string name="in_photo">As seen in the photo</string>
     <plurals name="people">
         <item quantity="one">%1$d person</item>
         <item quantity="other">%1$d people</item>

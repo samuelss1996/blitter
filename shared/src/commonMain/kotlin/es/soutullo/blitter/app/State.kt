@@ -8,7 +8,8 @@ import es.soutullo.blitter.receipt.Receipt
 
 sealed interface Screen {
     data object Home : Screen
-    data class Camera(val rest: Boolean = false) : Screen
+    /** [given]: the photo comes from another app, so the camera stays closed. */
+    data class Camera(val rest: Boolean = false, val given: Boolean = false) : Screen
 
     /** Checking or writing the products. [amending]: from a finished bill. */
     data class Review(val amending: Boolean = false, val fresh: Boolean = false) : Screen
@@ -44,12 +45,14 @@ sealed interface Overlay {
     data object RemoveAds : Overlay
     data object Theme : Overlay
     data object EraseAll : Overlay
+    /** There is no mail app. */
+    data object NoMail : Overlay
 }
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
-/** Without [currency], the one of the country of the phone. */
-data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null)
+/** Without [currency], the one of the country of the phone. [finished]: how many bills were made until the end. */
+data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null, val finished: Int = 0)
 
 /** Messages that can be undone. */
 sealed interface Message {

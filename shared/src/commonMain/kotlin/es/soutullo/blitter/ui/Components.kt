@@ -4,7 +4,7 @@ package es.soutullo.blitter.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,14 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -57,9 +57,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -94,23 +96,37 @@ val Soft = RoundedCornerShape(4.dp)
 @Composable
 fun isLow() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
 
-/** Tap that dims what is touched. */
+/** How much bigger than usual the letters are, by the settings of the phone. */
+private val growth @Composable get() = with(LocalDensity.current) { 15.sp.toDp() / 15.dp }
+
+/** Names and amounts do not fit in the same line. */
+@Composable fun bigLetters() = growth > 1.36f
+
+/** A width that depends on the letters inside. */
+@Composable fun grown(size: Dp) = size * growth.coerceAtLeast(1f)
+
+/** A height where a line of [letters] fits, whatever their size in the settings of the phone. */
+@Composable fun tall(size: Dp, letters: Float) = with(LocalDensity.current) { maxOf(size, letters.sp.toDp() + 6.dp) }
+
+/** Tap that dims what is touched. A long one vibrates. The [label] is for screen readers, when what is inside has no text. */
 @Composable
-fun Modifier.tap(label: String? = null, role: Role? = Role.Button, enabled: Boolean = true, action: () -> Unit): Modifier {
+fun Modifier.tap(label: String? = null, role: Role? = Role.Button, enabled: Boolean = true, longLabel: String? = null, onLong: (() -> Unit)? = null, action: () -> Unit): Modifier {
     val touches = remember { MutableInteractionSource() }
     val pressed by touches.collectIsPressedAsState()
-    return this.clickable(touches, null, enabled, label, role, action).alpha(if (pressed) 0.55f else 1f)
+    return combinedClickable(touches, null, enabled, null, role, longLabel, onLong, onClick = action).alpha(if (pressed) 0.55f else 1f)
+        .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
 }
 
-/** A page of the app: what is at the top, what scrolls and what stays at the bottom. */
+/** A page of the app: what is at the top, what scrolls and what stays at the bottom. Screen readers say its [name] when it opens. */
 @Composable
 fun Page(
+    name: String,
     background: Color = colors.paper,
     header: @Composable ColumnScope.() -> Unit,
     footer: @Composable (ColumnScope.() -> Unit)? = null,
     over: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Box(Modifier.fillMaxSize().background(background), Alignment.TopCenter) {
+) = Box(Modifier.fillMaxSize().background(background).semantics { paneTitle = name }, Alignment.TopCenter) {
     if (footer != null && isLow()) Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 960.dp).fillMaxSize()) {
         Column(Modifier.weight(0.42f).fillMaxHeight()) {
             header()
@@ -129,10 +145,10 @@ fun Page(
 
 /** Back, a small text in the middle and, if there are any, buttons on the right. */
 @Composable
-fun TopBar(app: App, middle: String = "", right: @Composable RowScope.() -> Unit = {}) =
+fun TopBar(app: App, middle: String = "", spoken: String = middle, right: @Composable RowScope.() -> Unit = {}) =
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 6.dp).heightIn(min = 48.dp)) {
         IconButton(Icon.BACK, stringResource(Res.string.back), Modifier.align(Alignment.CenterStart)) { app.back() }
-        if (middle.isNotEmpty()) Say(middle, Modifier.align(Alignment.Center).padding(horizontal = 56.dp), 14.5f, colors.faded, lines = 1)
+        if (middle.isNotEmpty()) Say(middle, Modifier.align(Alignment.Center).padding(horizontal = 56.dp).semantics { contentDescription = spoken }, 14.5f, colors.faded, lines = 1)
         Row(Modifier.align(Alignment.CenterEnd), content = right)
     }
 
@@ -142,18 +158,18 @@ fun Title(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 fun IconButton(icon: Icon, label: String, modifier: Modifier = Modifier, color: Color = colors.ink, size: Dp = 24.dp, action: () -> Unit) =
-    Box(modifier.size(48.dp).tap(label, action = action).semantics { contentDescription = label }, Alignment.Center) { Drawing(icon, size = size, color = color) }
+    Box(modifier.size(48.dp).tap(label, action = action), Alignment.Center) { Drawing(icon, size = size, color = color) }
 
 @Composable
 fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) = Box(
     modifier.fillMaxWidth().tap(enabled = enabled, action = action).background(if (enabled) colors.button else colors.buttonOff, Soft)
-        .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        .heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 8.dp),
     Alignment.Center,
 ) { Say(text, size = 17f, color = if (enabled) Color.White else colors.buttonOffText, weight = FontWeight.SemiBold, align = TextAlign.Center) }
 
 @Composable
 fun BorderButton(text: String, modifier: Modifier = Modifier, action: () -> Unit) = Box(
-    modifier.fillMaxWidth().tap(action = action).border(1.5.dp, colors.pen, Soft).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp), Alignment.Center,
+    modifier.fillMaxWidth().tap(action = action).border(1.5.dp, colors.pen, Soft).heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 8.dp), Alignment.Center,
 ) { Say(text, size = 17f, color = colors.pen, weight = FontWeight.SemiBold, align = TextAlign.Center) }
 
 /** Text that can be tapped. */
@@ -162,7 +178,7 @@ fun Link(text: String, modifier: Modifier = Modifier, size: Float = 15f, icon: I
     Box(modifier.tap(enabled = enabled, action = action).heightIn(min = 48.dp), align) {
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Drawing(icon, size = 20.dp, color = colors.pen)
-            Say(text, size = size, color = if (enabled) colors.pen else colors.faded, weight = FontWeight.SemiBold, lines = 2)
+            Say(text, size = size, color = if (enabled) colors.pen else colors.faded, weight = FontWeight.SemiBold, lines = 2, align = if (align == Alignment.Center) TextAlign.Center else TextAlign.Unspecified)
         }
     }
 
@@ -236,11 +252,21 @@ fun joined(names: List<String>): String = when {
     }
 }
 
+/** What is around something that is on top. Screen readers do not reach what is under it. */
+@Composable
+fun Modifier.closing(onClose: () -> Unit): Modifier {
+    val label = stringResource(Res.string.close)
+    return pointerInput(Unit) { detectTapGestures { onClose() } }.semantics { contentDescription = label; onClick { onClose(); true } }
+}
+
+/** Appears little by little. Never from zero: screen readers would keep taking it for hidden. */
+fun Modifier.appearing(shown: () -> Float) = graphicsLayer { alpha = shown().coerceAtLeast(0.01f) }
+
 /** Slides from the bottom, inside [OnTop]. Tapping out of it closes it. */
 @Composable
 fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val shown = LocalShown.current
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = shown() }.background(colors.scrim).pointerInput(Unit) { detectTapGestures { onClose() } })
+    Box(Modifier.matchParentSize().appearing(shown).background(colors.scrim).closing(onClose))
     val shape = if (ticket) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Box(
         Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
@@ -313,7 +339,7 @@ fun Field(
         keyboardActions = KeyboardActions { onAction() },
         decorationBox = { inner ->
             Box(contentAlignment = when (style.textAlign) { TextAlign.End -> Alignment.CenterEnd; TextAlign.Center -> Alignment.Center; else -> Alignment.CenterStart }) {
-                if (value.text.isEmpty() && hint.isNotEmpty()) androidx.compose.foundation.text.BasicText(hint, style = hintStyle, maxLines = 1)
+                if (value.text.isEmpty() && hint.isNotEmpty()) androidx.compose.foundation.text.BasicText(hint, Modifier.clearAndSetSemantics { }, hintStyle, maxLines = 1)
                 inner()
             }
         },
