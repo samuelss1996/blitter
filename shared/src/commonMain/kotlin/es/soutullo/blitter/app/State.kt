@@ -25,6 +25,9 @@ sealed interface Screen {
     data object Settings : Screen
 }
 
+/** What the camera has in front. */
+enum class Sight { NOTHING, RECEIPT, GOT_IT, NO_READER }
+
 /** What is on top of the screen. Going back closes it first. */
 sealed interface Overlay {
     data object NoTotal : Overlay

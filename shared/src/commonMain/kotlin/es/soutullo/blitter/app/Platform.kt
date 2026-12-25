@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.receipt.Page
+import es.soutullo.blitter.receipt.Scan
 
 /** What each system does in its own way. */
 interface Platform {
@@ -57,10 +58,10 @@ interface Photos {
 
 interface CameraDevice {
     /**
-     * Shows what the camera sees and reads it all the time. When [found] accepts what was read, that image becomes the
-     * photo. A change in [shots] takes one at any moment.
+     * Shows what the camera sees and reads it all the time. [onRead] gets what was read, or null if the reader does not
+     * work, and says what to do with that image. A change in [shots] takes a sharper one.
      */
-    @Composable fun Preview(modifier: Modifier, torch: Boolean, shots: Int, found: (Page) -> Boolean, onPhoto: (Photo?) -> Unit)
+    @Composable fun Preview(modifier: Modifier, torch: Boolean, shots: Int, onRead: (Page?) -> Scan, onPhoto: (Photo?) -> Unit)
 
     @Composable fun permission(): Permission
 

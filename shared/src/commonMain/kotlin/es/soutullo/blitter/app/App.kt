@@ -22,6 +22,8 @@ import es.soutullo.blitter.receipt.Page
 import es.soutullo.blitter.receipt.ReadItem
 import es.soutullo.blitter.receipt.Receipt
 import es.soutullo.blitter.receipt.ReceiptParser
+import es.soutullo.blitter.receipt.Scan
+import es.soutullo.blitter.receipt.Scanner
 
 /** Writes the changes, in order and outside the main thread. */
 fun interface Saver {
@@ -55,6 +57,7 @@ class App(
     private fun set(next: State) {
         val old = state
         state = next
+        if (next.screen is Screen.Camera && (next.screen !== old.screen || next.overlay != old.overlay)) startReading()
         if (old.bills !== next.bills || old.recents !== next.recents) {
             val before = old.bills.associateBy { it.id }
             val changed = next.bills.filter { before[it.id] !== it }
@@ -146,17 +149,40 @@ class App(
 
     fun newBill() = set(state.at(Screen.Camera()).copy(bill = null, opened = false, query = null, selected = null))
 
-    private var lastSeen: Long? = null
+    private var scanner = Scanner()
+    private var failures = 0
+    /** Not in [state] because it changes outside the main thread. */
+    var sight by mutableStateOf(Sight.NOTHING)
+        private set
 
-    /** Called for each image of the camera. True when two in a row add up to the same total. */
-    fun found(page: Page): Boolean {
-        val screen = state.screen as? Screen.Camera ?: return false
-        if (state.overlay != null) return false
-        val read = ReceiptParser(localMoney.digits).parse(page).let { r -> if (screen.rest) withWaiting(r) else r }
-        val total = read.total?.takeIf { read.balanced }
-        val sure = total != null && total == lastSeen
-        lastSeen = if (sure) null else total
-        return sure
+    private fun startReading() {
+        scanner = Scanner(if ((state.screen as Screen.Camera).rest) state.waiting else null)
+        sight = Sight.NOTHING
+    }
+
+    /** Called for each image of the camera, with what was read in it or null if the reader does not work. */
+    fun read(page: Page?): Scan {
+        if (state.screen !is Screen.Camera || state.overlay != null) return Scan.NOTHING
+        if (page == null) {
+            if (++failures >= MAX_FAILURES) sight = Sight.NO_READER
+            return Scan.NOTHING
+        }
+        failures = 0
+        val now = scanner
+        val scan = now.see(ReceiptParser(localMoney.digits).parse(page))
+        sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else Sight.NOTHING
+        return scan
+    }
+
+    private fun understood(photo: Photo) = ReceiptParser(localMoney.digits).parse(photo.page).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
+
+    fun addsUp(photo: Photo?) = photo != null && understood(photo).balanced
+
+    /** The one whose products are closest to the total. */
+    fun best(first: Photo?, second: Photo?): Photo? {
+        if (first == null || second == null) return first ?: second
+        val (a, b) = understood(first) to understood(second)
+        return if (compareValuesBy(b, a, { it.total != null }, { -(it.error ?: 0) }, { it.items.size }) > 0) second else first
     }
 
     private fun withWaiting(rest: Receipt) = state.waiting?.plus(rest, state.waitingPhotos.size) ?: rest
@@ -168,7 +194,8 @@ class App(
         val all = if (screen.rest) withWaiting(read) else read
         val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
         when {
-            read.items.isEmpty() -> set(state.copy(overlay = Overlay.NoProducts))
+            // The last part may only have the total.
+            read.items.isEmpty() && !(screen.rest && read.total != null) -> set(state.copy(overlay = Overlay.NoProducts))
             all.total == null -> set(state.copy(waiting = all, waitingPhotos = photos, overlay = Overlay.NoTotal))
             else -> review(all, photos)
         }
@@ -623,6 +650,8 @@ class App(
 
     companion object {
         const val AD_SECONDS = 5
+        /** One reading may fail for other reasons. */
+        private const val MAX_FAILURES = 3
     }
 }
 

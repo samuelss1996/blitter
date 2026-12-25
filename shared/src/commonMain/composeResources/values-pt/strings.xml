@@ -40,11 +40,12 @@
     <string name="by_hand">À mão</string>
     <string name="from_gallery">Da galeria</string>
     <string name="write_by_hand">Escrever à mão</string>
-    <string name="shoot">Tirar a foto</string>
     <string name="photo_tip">Do primeiro produto até o total</string>
     <string name="photo_rest_tip">Agora, a parte de baixo</string>
     <string name="got_it">Peguei</string>
     <string name="reading">Lendo…</string>
+    <string name="reading_receipt">Lendo, não mexa</string>
+    <string name="no_reader">O leitor de texto ainda não está pronto. O Google Play o baixa sozinho.</string>
     <string name="no_total_title">Não vejo o total</string>
     <string name="no_total_help">Se a nota continua, tire outra foto do que falta.</string>
     <string name="another_photo">Outra foto</string>

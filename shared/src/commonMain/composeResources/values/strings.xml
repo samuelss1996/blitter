@@ -48,11 +48,12 @@
     <string name="by_hand">By hand</string>
     <string name="from_gallery">From gallery</string>
     <string name="write_by_hand">Write it by hand</string>
-    <string name="shoot">Take the photo</string>
     <string name="photo_tip">From the first product to the total</string>
     <string name="photo_rest_tip">Now the lower part</string>
     <string name="got_it">Got it</string>
     <string name="reading">Reading…</string>
+    <string name="reading_receipt">Reading, keep it still</string>
+    <string name="no_reader">The text reader is not ready yet. Google Play downloads it on its own.</string>
     <string name="no_total_title">I can't see the total</string>
     <string name="no_total_help">If the receipt goes on, take another photo of what is missing.</string>
     <string name="another_photo">Another photo</string>

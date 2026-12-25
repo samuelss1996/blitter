@@ -1,0 +1,119 @@
+package es.soutullo.blitter.receipt
+
+/** What to do with the image that was just read. */
+enum class Scan {
+    NOTHING,
+    /** It is the best one so far: it may be the photo in the end. */
+    KEEP,
+    /** It is the photo. */
+    TAKE,
+    /** The photo is the last one that was kept. */
+    TAKE_KEPT,
+}
+
+/**
+ * Decides when what the camera reads is good enough. There is a candidate with points: each reading that looks like it adds
+ * one, and each one that does not, or without a receipt, takes one away. Without points, another one takes its place. So
+ * something read by chance is soon forgotten and a hand over the receipt does not start all over.
+ *
+ * [before] is what other photos of the same receipt had.
+ */
+class Scanner(private val before: Receipt? = null) {
+    private class Candidate {
+        var points = 0
+        var last: Reading? = null
+        var best: Reading? = null
+        var hasTotal = false
+        /** How many times the same was read. */
+        val times = mutableMapOf<List<Long?>, Int>()
+        val balanced = mutableMapOf<Long, Int>()
+        fun times(reading: Reading) = times[reading.prices] ?: 0
+    }
+
+    private class Reading(shot: Receipt, val whole: Receipt) {
+        /** Names change more from one reading to another, and matter less. */
+        val prices: List<Long?> = shot.items.map { it.amount } + shot.charges.map { it.item.amount } + shot.total
+        /** At least half of the prices, of the one that has fewer. */
+        fun looksLike(other: Reading): Boolean {
+            val mine = prices.filterNotNull()
+            val rest = other.prices.filterNotNull().toMutableList()
+            val size = minOf(mine.size, rest.size)
+            return mine.count { rest.remove(it) } * 2 >= size
+        }
+    }
+
+    private var candidate: Candidate? = null
+
+    /** There is a receipt, and not only for a moment. */
+    val hasReceipt get() = (candidate?.points ?: 0) > 1
+
+    /** What was read in the photo, with the other ones. Only after [Scan.TAKE] or [Scan.TAKE_KEPT]. */
+    var taken: Receipt? = null
+        private set
+
+    fun see(shot: Receipt): Scan {
+        val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1) ?: shot) else null
+        candidate?.let { c ->
+            if (reading != null && reading.looksLike(c.last!!)) return@let
+            if (--c.points > 0) return Scan.NOTHING
+            candidate = null
+        }
+        if (reading == null) return Scan.NOTHING
+        val c = candidate ?: Candidate().also { candidate = it }
+        c.points++
+        c.last = reading
+        c.times[reading.prices] = c.times(reading) + 1
+        if (reading.whole.total != null) c.hasTotal = true
+        val better = c.best.let { it == null || c.isBetter(reading, it) }
+        if (better) c.best = reading
+        val best = c.best!!
+        return when {
+            c.isEnough(reading) -> take(if (best.whole.balanced && !reading.whole.balanced) best else reading, reading)
+            c.points >= MANY -> take(best, reading)
+            better -> Scan.KEEP
+            else -> Scan.NOTHING
+        }
+    }
+
+    private fun take(photo: Reading, now: Reading): Scan {
+        val same = photo.prices == now.prices
+        taken = (if (same) now else photo).whole
+        return if (same) Scan.TAKE else Scan.TAKE_KEPT
+    }
+
+    private fun Candidate.isEnough(now: Reading): Boolean {
+        // With one product, the same price in two places is not much of a sum.
+        if (now.whole.balanced && now.whole.items.size + now.whole.charges.size > 1) {
+            val total = now.whole.total!!
+            balanced[total] = (balanced[total] ?: 0) + 1
+            if (balanced[total]!! >= SURE) return true
+        }
+        // A menu has products and prices too, but no total.
+        return times(now) >= if (now.whole.total != null) SAME else if (!hasTotal) SAME_WITHOUT_TOTAL else return false
+    }
+
+    /** The closest to its total. If they are the same, or have no total, the most repeated and then the longest. */
+    private fun Candidate.isBetter(a: Reading, b: Reading): Boolean {
+        val byTotal = (b.whole.error ?: Long.MAX_VALUE).compareTo(a.whole.error ?: Long.MAX_VALUE)
+        val byTimes = times(a).compareTo(times(b))
+        return when { byTotal != 0 -> byTotal; byTimes != 0 -> byTimes; else -> a.prices.size.compareTo(b.prices.size) } > 0
+    }
+
+    private fun Receipt.isReceipt(): Boolean {
+        if (before == null) return items.size > 1 || items.isNotEmpty() && total != null
+        // Until the paper moves, the camera still sees what is already in the other photo.
+        return total != null || items.isNotEmpty() && items.count { i -> before.items.none { it.amount == i.amount && similar(it.name, i.name) } } * 2 >= items.size
+    }
+
+    companion object {
+        /** Readings needed when the products add up to the total. */
+        const val SURE = 2
+        /** The same prices, but they do not add up. */
+        const val SAME = 5
+        const val SAME_WITHOUT_TOTAL = 10
+        /** Points of a candidate that is never read twice in the same way. */
+        const val MANY = 20
+        /** More than this in a second would be the same image. */
+        const val PER_SECOND = 5
+    }
+}

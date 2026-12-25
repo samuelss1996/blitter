@@ -112,6 +112,47 @@ class ReceiptTest {
     }
 
     @Test
+    fun whatComesAfterThePrice() {
+        val taxes = read("Tostada | 2,80 10%", "Vino | 3,00 21%", "Pan | 1,00 5,5%", "Total | 6,80")
+        assertEquals(listOf("Tostada" to 280L, "Vino" to 300L, "Pan" to 100L), taxes.items.map { it.name to it.amount })
+        assertTrue(taxes.balanced)
+        assertTrue(read("Sör | 900 Ft", "Leves | 1500 Ft", "Összesen | 2400 Ft").balanced)
+        // A percentage without a price is not a price.
+        assertTrue(read("Pan | 1,00", "Vino | 3,00", "Descuento | 10%", "Total | 4,00").balanced)
+        assertEquals(listOf(-40L), read("Pan | 1,00", "Vino | 3,00", "Descuento 10% | -0,40", "Total | 3,60").charges.map { it.item.amount })
+    }
+
+    @Test
+    fun thousandsWithASpace() {
+        val r = read("Gulyás | 2 450 Ft", "Sör | 900 Ft", "Összesen | 3 350 Ft")
+        assertEquals(listOf("Gulyás" to 245_000L, "Sör" to 90_000L), r.items.map { it.name to it.amount })
+        assertTrue(r.balanced)
+        assertTrue(read("Boda | 1 234,50", "Pan | 1,00", "Total | 1 235,50").balanced)
+        // The sum tells if it is a quantity.
+        val quantity = read("Ramen | 2 900", "Té | 1 300", "Total | 1200", digits = 0)
+        assertEquals(listOf(900L, 300L), quantity.items.map { it.amount })
+        assertTrue(quantity.balanced)
+    }
+
+    @Test
+    fun badlyReadPrices() {
+        val r = read("Pizza | 11,50", "Lacón | 1l,80", "Caldo | O,5O", "Dto. pizza | -3, 00", "Total | 20,80")
+        assertEquals(listOf(1_150L, 1_180, 50), r.items.map { it.amount })
+        assertEquals(-300L, r.charges.single().item.amount)
+        assertTrue(r.balanced)
+        // Words are not prices.
+        assertTrue(read("Pan | 1,00", "Vino | 3,00", "Solo | lo", "Mesa 4, 12 | Oo", "Total | 4,00").balanced)
+    }
+
+    @Test
+    fun anotherPaperBeside() {
+        val receipt = page("Caldo | 4,50", "Lacón | 11,80", "Total | 16,30")
+        fun beside(vararg words: Word) = ReceiptParser(2).parse(Page(receipt.words.map { it.copy(left = it.left * 0.6f, right = it.right * 0.6f) } + words, receipt.ratio))
+        assertTrue(beside(Word("La", 0.8f, 0.05f, 0.85f, 0.2f), Word("cocina", 0.86f, 0.05f, 0.99f, 0.2f), Word("cierra", 0.8f, 0.4f, 0.95f, 0.55f)).balanced)
+        assertTrue(beside(Word("Wifi", 0.8f, 0.9f, 0.95f, 1f)).balanced)
+    }
+
+    @Test
     fun quantityAfterTheName() {
         val r = read("Cerveza 3 2,50 | 7,50", "Agua x2 1,00 | 2,00", "7 Up | 1,50", "Total | 11,00")
         assertEquals(listOf("3 Cerveza", "2 Agua", "7 Up"), r.items.map { it.name })

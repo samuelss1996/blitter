@@ -21,9 +21,13 @@ android {
     // The real ad only in the published app. Everywhere else, the test one that Google gives.
     val testAd = "\"ca-app-pub-3940256099942544/6300978111\""
     buildTypes {
-        debug { buildConfigField("String", "AD_UNIT", testAd) }
+        debug {
+            buildConfigField("String", "AD_UNIT", testAd)
+            buildConfigField("boolean", "LOG_READINGS", "true")
+        }
         release {
             buildConfigField("String", "AD_UNIT", "\"ca-app-pub-7211217453116351/2440181261\"")
+            buildConfigField("boolean", "LOG_READINGS", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -34,6 +38,7 @@ android {
             applicationIdSuffix = ".test"
             manifestPlaceholders["label"] = "Blitter test"
             buildConfigField("String", "AD_UNIT", testAd)
+            buildConfigField("boolean", "LOG_READINGS", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }

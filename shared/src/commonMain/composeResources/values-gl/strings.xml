@@ -40,11 +40,12 @@
     <string name="by_hand">A man</string>
     <string name="from_gallery">Da galería</string>
     <string name="write_by_hand">Escribilo a man</string>
-    <string name="shoot">Facer a foto</string>
     <string name="photo_tip">Que se vexa do primeiro produto ao total</string>
     <string name="photo_rest_tip">Agora, a parte de abaixo</string>
     <string name="got_it">Téñoo</string>
     <string name="reading">Lendo…</string>
+    <string name="reading_receipt">Lendo, non o movas</string>
+    <string name="no_reader">O lector de texto aínda non está listo. Google Play descárgao só.</string>
     <string name="no_total_title">Non vexo o total</string>
     <string name="no_total_help">Se o tícket segue, fai outra foto do que falta.</string>
     <string name="another_photo">Outra foto</string>
