@@ -191,7 +191,7 @@
     <string name="trash_is_empty">A lixeira está vazia</string>
     <string name="restore">Recuperar</string>
     <string name="delete_for_ever">Excluir para sempre</string>
-    <string name="restored">Conta recuperada</string>
+    <string name="no_undo">Não dá para desfazer.</string>
     <string name="erase">Apagar dados do app</string>
     <string name="erase_title">Apagar tudo?</string>
     <string name="erase_all">Apagar tudo</string>
@@ -222,8 +222,16 @@
         <item quantity="other">Será apagada para sempre em %1$d dias.</item>
     </plurals>
     <plurals name="bills_gone">
-        <item quantity="one">Conta excluída</item>
-        <item quantity="other">%1$d contas excluídas</item>
+        <item quantity="one">Conta enviada para a lixeira</item>
+        <item quantity="other">%1$d contas enviadas para a lixeira</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">Conta recuperada</item>
+        <item quantity="other">%1$d contas recuperadas</item>
+    </plurals>
+    <plurals name="delete_chosen_title">
+        <item quantity="one">Excluir a conta para sempre?</item>
+        <item quantity="other">Excluir %1$d contas para sempre?</item>
     </plurals>
     <plurals name="start_with">
         <item quantity="one">Começar com %1$d pessoa</item>

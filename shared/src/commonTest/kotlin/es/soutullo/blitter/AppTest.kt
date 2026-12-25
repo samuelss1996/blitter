@@ -524,6 +524,37 @@ class AppTest {
         assertEquals(listOf(first.id + 1), saved.keys.toList())
     }
 
+    @Test
+    fun severalInTheTrash() = with(app()) {
+        for (name in listOf("Uno", "Dos", "Tres", "Cuatro")) { finished(); renameBill(name); finish() }
+        val kept = state.bills.first { it.name == "Uno" }.id
+        state.bills.filter { it.id != kept }.forEach { select(it.id) }
+        deleteSelected()
+        assertEquals(Message.BillsGone(3), state.undo?.message)
+        settings(); trash()
+        val (first, second, third) = state.trash.map { it.id }
+        // Not the ones out of the trash.
+        select(first); selectAll()
+        assertEquals(setOf(first, second, third), state.selected)
+        assertTrue(allSelected)
+        selectBetween(first, second, emptySet())
+        restoreSelected()
+        assertEquals(Message.Restored(2), state.undo?.message)
+        assertEquals(setOf(kept, first, second), state.bills.mapTo(mutableSetOf()) { it.id })
+        undo()
+        assertEquals(3, state.trash.size)
+        assertEquals(null, state.selected)
+        // Back leaves the selection first, and then the trash.
+        select(third); back()
+        assertEquals(Screen.Trash, state.screen)
+        select(third); show(Overlay.DeleteChosen); back()
+        assertEquals(setOf(third), state.selected)
+        deleteSelectedForEver()
+        assertEquals(listOf(first, second), state.trash.map { it.id })
+        assertEquals(setOf(kept, first, second), saved.keys.toSet())
+        assertEquals(null, state.selected)
+    }
+
     /** "Yo" and "Persona 4" are what they are, also after changing the language of the phone. */
     @Test
     fun peopleInAnotherLanguage() = with(app()) {
@@ -803,7 +834,10 @@ class AppTest {
             }
             Screen.AddPerson -> addLate(text)
             Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); in 6..9 -> trash(); else -> defaultTip(text) }
-            Screen.Trash -> any(state.trash.map { it.id.toInt() }).let { id -> when (r.nextInt(6)) { 0 -> emptyTrash(); 1 -> deleteForEver(id?.toLong() ?: 0); 2, 3 -> restore(id?.toLong() ?: 0); else -> back() } }
+            Screen.Trash -> any(state.trash.map { it.id.toInt() }).let { id -> when (r.nextInt(12)) {
+                0 -> emptyTrash(); 1, 2 -> deleteForEver(id?.toLong() ?: 0); 3, 4 -> restore(id?.toLong() ?: 0)
+                5, 6 -> id?.let { select(it.toLong()) }; 7 -> restoreSelected(); 8 -> deleteSelectedForEver(); 9 -> selectAll(); else -> back()
+            } }
             is Screen.Currency -> currency(monies.random(r).code)
         }
     }

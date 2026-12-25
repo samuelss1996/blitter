@@ -136,6 +136,9 @@ class App(
     val foundBills: List<Bill>
         get() = state.query?.let { plain(it) }?.takeIf { it.isNotBlank() }?.let { q -> state.bills.filter { q.trim() in plain(it.name) } } ?: state.bills
 
+    /** The bills that can be chosen in this screen. */
+    val listed get() = if (state.screen == Screen.Trash) state.trash else foundBills
+
     fun select(id: Long) {
         val now = state.selected.orEmpty()
         set(state.copy(selected = if (id in now) now - id else now + id, undo = null))
@@ -143,7 +146,7 @@ class App(
 
     /** The finger holds the bill [from] and moves to another one. All those between them go like the first, over what was chosen [before]. */
     fun selectBetween(from: Long, to: Long, before: Set<Long>) {
-        val ids = foundBills.map { it.id }
+        val ids = listed.map { it.id }
         val (start, end) = listOf(ids.indexOf(from), ids.indexOf(to)).sorted()
         if (start < 0) return
         val between = ids.subList(start, end + 1).toSet()
@@ -152,10 +155,10 @@ class App(
     }
 
     /** All the ones in the list: with a search, only what was found. */
-    val allSelected get() = state.selected?.containsAll(foundBills.map { it.id }) == true
+    val allSelected get() = state.selected?.containsAll(listed.map { it.id }) == true
 
     fun selectAll() {
-        val ids = foundBills.mapTo(mutableSetOf()) { it.id }
+        val ids = listed.mapTo(mutableSetOf()) { it.id }
         val now = state.selected.orEmpty()
         set(state.copy(selected = if (allSelected) now - ids else now + ids, undo = null))
     }
@@ -689,18 +692,23 @@ class App(
 
     // Trash
 
-    fun trash() = set(state.at(Screen.Trash))
+    fun trash() = set(state.at(Screen.Trash).copy(selected = null, query = null))
 
     /** Until it is deleted for ever, counting today. */
     fun daysLeft(b: Bill) = ((b.deleted ?: clock()) + DAYS_IN_TRASH * DAY - clock() + DAY - 1).floorDiv(DAY).toInt()
 
-    fun restore(id: Long) {
-        val b = state.trash.firstOrNull { it.id == id } ?: return
-        val before = state.copy(overlay = null)
-        set(before.copy(bills = (state.bills + b.copy(deleted = null)).sortedByDescending { it.date }, trash = state.trash - b).saying(Message.Restored, before))
+    fun restore(id: Long) = restore(setOf(id))
+    fun restoreSelected() = restore(state.selected.orEmpty())
+    private fun restore(ids: Set<Long>) {
+        val (back, left) = state.trash.partition { it.id in ids }
+        if (back.isEmpty()) return
+        val before = state.copy(overlay = null, selected = null)
+        set(before.copy(bills = (state.bills + back.map { it.copy(deleted = null) }).sortedByDescending { it.date }, trash = left).saying(Message.Restored(back.size), before))
     }
 
-    fun deleteForEver(id: Long) = set(state.copy(trash = state.trash.filter { it.id != id }, overlay = null, undo = null))
+    fun deleteForEver(id: Long) = deleteForEver(setOf(id))
+    fun deleteSelectedForEver() = deleteForEver(state.selected.orEmpty())
+    private fun deleteForEver(ids: Set<Long>) = set(state.copy(trash = state.trash.filter { it.id !in ids }, selected = null, overlay = null, undo = null))
     fun emptyTrash() = set(state.copy(trash = emptyList(), overlay = null, undo = null))
 
     /** Ads were just removed: nothing to wait for. */

@@ -1,5 +1,6 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,17 +37,24 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun TrashScreen(app: App, platform: Platform) {
     val trash = app.state.trash
+    val selected = app.state.selected
     Page(
         stringResource(Res.string.trash),
         background = colors.desk,
         header = {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
-                Say(stringResource(Res.string.trash), Modifier.weight(1f).semantics { heading() }, 22f, weight = FontWeight.Bold, lines = 1)
-                Fading(trash.isNotEmpty()) { Link(stringResource(Res.string.empty_trash), Modifier.padding(horizontal = 10.dp), 16f) { app.show(Overlay.EmptyTrash) } }
+            Swapping(selected != null) { choosing ->
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (choosing) Selection(app.whileOn(selected != null))
+                    else {
+                        IconButton(Icon.BACK, stringResource(Res.string.back), Modifier.padding(end = 4.dp)) { app.back() }
+                        Say(stringResource(Res.string.trash), Modifier.weight(1f).semantics { heading() }, 22f, weight = FontWeight.Bold, lines = 1)
+                        Fading(trash.isNotEmpty()) { Link(stringResource(Res.string.empty_trash), Modifier.padding(horizontal = 10.dp), 16f) { app.show(Overlay.EmptyTrash) } }
+                    }
+                }
             }
         },
         over = {
+            Sinking(!selected.isNullOrEmpty(), Modifier.align(Alignment.BottomCenter)) { WithChosen(app) }
             UndoBar(app, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 22.dp))
             OnTop(app) { seen, overlay ->
                 when (overlay) {
@@ -61,23 +71,43 @@ fun TrashScreen(app: App, platform: Platform) {
                         MainButton(stringResource(Res.string.empty_trash)) { seen.emptyTrash() }
                         Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
                     }
+                    Overlay.DeleteChosen -> seen.state.selected.orEmpty().size.let { count ->
+                        Sheet(pluralStringResource(Res.plurals.delete_chosen_title, count, count), { seen.show(null) }, ticket = false) {
+                            Say(stringResource(Res.string.no_undo), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                            MainButton(stringResource(Res.string.delete_for_ever)) { seen.deleteSelectedForEver() }
+                            Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
+                        }
+                    }
                     else -> {}
                 }
             }
         },
     ) {
+        val grid = rememberLazyGridState()
+        val held = rememberHeld(app, grid, SIDE)
         Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
-                GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize(),
+                GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize().selecting(held), grid,
                 contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 12.dp, bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(trash, key = { _, b -> b.id }) { i, b ->
-                    BillTicket(platform, b, i, Modifier.animateItem(), note = daysLeft(app, b)) { app.show(Overlay.Deleted(b.id)) }
+                    BillTicket(platform, b, i, Modifier.animateItem(), note = daysLeft(app, b), chosen = selected?.contains(b.id), onHold = { held.hold(b.id) }) {
+                        if (selected != null) app.select(b.id) else app.show(Overlay.Deleted(b.id))
+                    }
                 }
             }
             if (trash.isEmpty()) Say(stringResource(Res.string.trash_is_empty), Modifier.fillMaxWidth().afterTickets(app).padding(40.dp), color = colors.faded, align = TextAlign.Center)
         }
+    }
+}
+
+/** What can be done with the chosen ones. */
+@Composable
+private fun WithChosen(app: App) = Box(Modifier.fillMaxWidth().background(colors.desk).dashedLine(colors.lightDash, top = true).windowInsetsPadding(WindowInsets.navigationBars), Alignment.Center) {
+    Row(Modifier.widthIn(max = 520.dp).padding(horizontal = SIDE, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
+        BorderButton(stringResource(Res.string.delete), Modifier.weight(1f)) { app.show(Overlay.DeleteChosen) }
+        MainButton(stringResource(Res.string.restore), Modifier.weight(1f)) { app.restoreSelected() }
     }
 }
 

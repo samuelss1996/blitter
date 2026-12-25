@@ -51,6 +51,8 @@ sealed interface Overlay {
     /** What to do with a bill of the trash. */
     data class Deleted(val bill: Long) : Overlay
     data object EmptyTrash : Overlay
+    /** Deleting for ever the chosen bills of the trash. */
+    data object DeleteChosen : Overlay
     /** There is no mail app. */
     data object NoMail : Overlay
 }
@@ -70,7 +72,7 @@ sealed interface Message {
     data object AllUnmarked : Message
     data object Duplicated : Message
     data class BillsGone(val count: Int) : Message
-    data object Restored : Message
+    data class Restored(val count: Int) : Message
     data class RecentGone(val name: String) : Message
     data object Rounded : Message
 }
