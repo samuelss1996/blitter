@@ -46,7 +46,8 @@
     <string name="photo_rest_tip">Agora, a parte de abaixo</string>
     <string name="got_it">Téñoo</string>
     <string name="reading">Lendo…</string>
-    <string name="reading_receipt">Lendo, non o movas</string>
+    <string name="reading_receipt">Lendo, segue enfocando</string>
+    <string name="almost">Case está</string>
     <string name="no_reader">O lector de texto aínda non está listo. Google Play descárgao só.</string>
     <string name="no_total_title">Non vexo o total</string>
     <string name="no_total_help">Se o tícket segue, fai outra foto do que falta.</string>
@@ -101,6 +102,7 @@
     <string name="turn">%1$d / %2$d</string>
     <string name="everything">Todo</string>
     <string name="same_as">Igual ca %1$s</string>
+    <string name="same_as_who">Igual ca quen?</string>
     <string name="took_one">Tomouno %1$s</string>
     <string name="took_you">Tomáchelo ti</string>
     <string name="took_many">Tomárono %1$s</string>
@@ -178,7 +180,7 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Escuro</string>
     <string name="vibration">Vibración</string>
-    <string name="vibration_help">Ao marcar, ao seleccionar e ao ler un tícket</string>
+    <string name="vibration_help">Ao marcar e ao ler un tícket</string>
     <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas ou dúbidas</string>
     <string name="privacy">Política de privacidade</string>

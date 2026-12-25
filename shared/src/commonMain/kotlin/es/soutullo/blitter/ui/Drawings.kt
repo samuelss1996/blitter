@@ -48,6 +48,16 @@ enum class Icon(data: String, val filled: Boolean = false) {
     PLUS("M12 6v12M6 12h12"),
     MINUS("M6 12h12"),
     SCISSORS(circle(5.5f, 7f, 2.4f) + circle(5.5f, 17f, 2.4f) + "M7.500 8.500L20 17M7.500 15.500L20 7"),
+    TIP("M6.500 17.500l11-11" + circle(7.7f, 8f, 2.7f) + circle(16.3f, 16f, 2.7f)),
+    COIN(circle(12f, 12f, 8.5f) + "M14.800 9.300c-.5-1-1.500-1.500-2.800-1.500-1.600 0-2.800.8-2.800 2.100 0 2.900 5.700 1.300 5.700 4.200 0 1.300-1.200 2.100-2.900 2.100-1.400 0-2.500-.6-3-1.700M12 6v12"),
+    MOON("M19.500 14.500A8 8 0 1 1 9.500 4.500a6.500 6.500 0 0 0 10 10z"),
+    VIBRATION("M8.500 4.500h7v15h-7zM5 8.500v7M19 8.500v7M2.300 10.500v3M21.700 10.500v3"),
+    NO_ADS(circle(12f, 12f, 8.5f) + "M6 6l12 12"),
+    HEART("M12 19.500C7 16 3.500 13 3.500 9.200 3.500 6.700 5.400 5 7.700 5c1.800 0 3.400 1 4.300 2.700C12.900 6 14.500 5 16.300 5c2.300 0 4.200 1.700 4.200 4.200 0 3.800-3.500 6.800-8.500 10.300z"),
+    MAIL("M3.500 6h17v12.500h-17zM4 6.500l8 6.500 8-6.500"),
+    SHIELD("M12 3.500l7.500 2.800v5.200c0 4.300-3 7.500-7.500 9-4.500-1.500-7.500-4.700-7.500-9V6.300z"),
+    BIN("M4.500 7h15M9 7V4.500h6V7M6.500 7l1 12.500h9l1-12.500M10.200 10.500v5.500M13.800 10.500v5.500"),
+    ERASER("M8.500 19.500L4 15 14 5l6 6-8.500 8.500zM9 10l6 6M8.500 19.500H20"),
     ;
 
     val path by lazy { path(data) }
@@ -67,7 +77,12 @@ private val rings = listOf(
     "M30 5C60-1 97 5 97 20 97 33 66 38 42 37 18 36 2 30 3 18 4 8 30 2 66 4",
     "M70 5C45 0 5 3 3 19 2 33 30 38 55 37 82 36 98 29 97 17 96 7 75 3 52 3",
 ).map { path(it) }
-private val corners = path("M2 15C1.500 10 2 6 2.500 2.500 8 1.500 13 2 18 2M82 2.500c5-.8 11-.6 15.500-.3.6 4 .4 9 .3 13M98 85c.3 5 .2 9-.3 12.700-5 .5-10 .4-15 .1M18 98c-6 .2-11 .1-15.700-.4C1.800 93 2 89 2.200 85")
+private class Side(val path: Path, val isWide: Boolean)
+/** From each corner to the middle of its sides, first the wide one. Together they close the frame. */
+private val sides = listOf(
+    "M2.400 2.400C15 1.500 32 2.300 50 1.900", "M2.400 2.400C1.600 16 2.400 33 2 50", "M97.600 2.200C84 2.900 66 1.700 50 1.900", "M97.600 2.200C98.300 18 97.700 34 98 50",
+    "M97.700 97.700C83 98.200 67 97.500 50 98", "M97.700 97.700C98.300 84 97.600 67 98 50", "M2.300 97.600C16 98.300 34 97.700 50 98", "M2.300 97.600C1.700 82 2.300 66 2 50",
+).mapIndexed { i, it -> Side(path(it), isWide = i % 2 == 0) }
 private val tick = path("M2 13c3 2 4 4 6 8C11 13 15 7 23 1")
 
 private fun DrawScope.stretched(path: Path, width: Float, height: Float, area: Rect, color: Color, stroke: Dp, part: Float = 1f) {
@@ -85,10 +100,17 @@ fun Modifier.circled(color: Color, kind: Int = 0, x: Dp = 6.dp, y: Dp = 6.dp, st
     if (part() > 0) stretched(rings[kind.mod(rings.size)], 100f, 40f, Rect(-x.toPx(), -y.toPx(), size.width + x.toPx(), size.height + y.toPx()), color, stroke, part())
 }
 
-/** Four corners by hand. */
-fun Modifier.framed(color: Color, stroke: Dp = 3.dp) = drawWithContent {
+/** Four corners by hand. With [part], they are painted in [grown] and get longer until they close at 1. */
+fun Modifier.framed(color: Color, stroke: Dp = 3.dp, grown: Color = color, part: () -> Float = { 0f }) = drawWithContent {
     drawContent()
-    stretched(corners, 100f, 100f, Rect(Offset.Zero, size), color, stroke)
+    val area = Rect(Offset.Zero, size)
+    val now = part()
+    for (side in sides) {
+        // As long in both directions, whatever the shape.
+        val corner = size.minDimension * 0.15f / (if (side.isWide) size.width else size.height) * 2
+        if (now < corner) stretched(side.path, 100f, 100f, area, color, stroke, corner)
+        if (now > 0) stretched(side.path, 100f, 100f, area, grown, stroke * 1.5f, now)
+    }
 }
 
 @Composable

@@ -341,11 +341,11 @@ class AppTest {
     @Test
     fun quickMarks() = with(app()) {
         picking()
-        assertNull(previous)
+        assertTrue(examples.isEmpty())
         toggle(line("Pulpo")); moreShares(line("Pulpo"), 1); pickDone()
-        assertEquals("Ana", previous?.name)
-        toggle(line("Vino")); copyPrevious()
-        assertTrue(sameAsPrevious)
+        assertEquals(listOf("Ana"), examples.map { it.name })
+        toggle(line("Vino")); copy(examples[0])
+        assertTrue(isSameAs(examples[0]))
         assertEquals(mapOf(1 to 2, 2 to 2).values.toList(), bill.lines[0].shares.values.toList())
         assertTrue(bill.lines[2].shares.isEmpty())
         undo()
@@ -354,6 +354,46 @@ class AppTest {
         assertTrue(hasAll(bill.people[1].id))
         toggleAll()
         assertTrue(bill.lines.none { bill.people[1].id in it.shares })
+    }
+
+    @Test
+    fun theSameAsAnyone() = with(app()) {
+        picking(); toggle(line("Pulpo")); pickDone(); toggle(line("Vino")); pickDone()
+        assertEquals(listOf("Brais", "Ana"), examples.map { it.name })
+        show(Overlay.SameAs); copy(examples[1])
+        assertNull(state.overlay)
+        assertEquals(listOf(true, false, false), bill.lines.map { bill.people[2].id in it.shares })
+        copy(examples[0])
+        assertEquals(listOf(false, false, true), bill.lines.map { bill.people[2].id in it.shares })
+        // The same again takes it away.
+        copy(examples[0])
+        assertTrue(bill.lines.none { bill.people[2].id in it.shares })
+        undo()
+        assertTrue(isSameAs(examples[0]))
+        pickDone(); shareRest(); correct(bill.people[0].id)
+        assertEquals(listOf("Brais", "Carme"), examples.map { it.name })
+    }
+
+    @Test
+    fun theCameraSaysHowMuchIsLeft() = with(app()) {
+        newBill()
+        assertEquals(0f, progress)
+        // The same, but it does not add up.
+        val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
+        val steps = mutableListOf<Float>()
+        while (read(wrong) != Scan.TAKE) steps += progress
+        assertEquals(listOf(0f, 0.4f, 0.6f, 0.8f), steps)
+        assertEquals(0.9f, progress)
+
+        back(); newBill()
+        repeat(4) { read(wrong) }
+        read(page("Hola")); assertTrue(progress > 0.5f && progress < 0.8f)
+        repeat(3) { read(page("Hola")) }
+        assertEquals(0f, progress)
+        repeat(2) { read(page(*receipt)) }
+        assertEquals(1f, progress)
+        newBill()
+        assertEquals(0f, progress)
     }
 
     @Test
@@ -752,7 +792,7 @@ class AppTest {
                 val line = any(bill.lines.map { it.id })
                 when (r.nextInt(9)) {
                     0, 1, 2 -> line?.let { toggle(it) }; 3 -> line?.let { id -> if (has(bill.line(id)!!, bill.people[(state.screen as Screen.Pick).index].id)) moreShares(id, if (r.nextBoolean()) 1 else -1) }
-                    4 -> toggleAll(); 5 -> copyPrevious(); 6 -> if ((state.screen as Screen.Pick).amending && bill.people.size > 1) pickerLeaves(); else -> pickDone()
+                    4 -> toggleAll(); 5 -> any(examples.map { it.id })?.let { id -> copy(examples.first { it.id == id }) }; 6 -> if ((state.screen as Screen.Pick).amending && bill.people.size > 1) pickerLeaves(); else -> pickDone()
                 }
             }
             is Screen.Rest -> Split(bill).pendingLines.firstOrNull().let { if (it != null && r.nextBoolean()) show(Overlay.WhoTook(it.id)) else shareRest() }

@@ -1,9 +1,11 @@
 package es.soutullo.blitter.android
 
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -15,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.core.view.WindowCompat
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import es.soutullo.blitter.app.App
@@ -39,6 +40,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 
+/** Behind the buttons of the system, only where Android cannot do it by itself. */
+private val LIGHT_BUTTONS = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+private val DARK_BUTTONS = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
+
 /** The app and its data. There is one for the whole process, so turning the phone does not lose anything. */
 class Blitter(private val context: Context, version: String, adUnit: String, logReadings: Boolean) {
     private val platform = AndroidPlatform(context, version, adUnit, logReadings)
@@ -48,6 +53,7 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
     private var started = false
     private val loaded = Job()
     private var ready by mutableStateOf(false)
+    private var whiteBars = false
 
     private val app = App(
         clock = platform::now, moneyOf = platform::money, localMoneyOf = { platform.localMoney }, dateText = platform::shortDate, adsRemoved = { platform.shop.adsRemoved },
@@ -98,18 +104,20 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
     fun show(activity: ComponentActivity, openBill: Long?) {
         platform.activity = activity
         start(openBill)
-        activity.enableEdgeToEdge()
+        activity.drawBehindBars()
         activity.setContent {
             val theme = app.state.settings.theme
             val dark = theme == Theme.DARK || theme == Theme.SYSTEM && isSystemInDarkTheme()
-            val overPhoto = platform.whiteStatusBar
-            LaunchedEffect(dark, overPhoto) {
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView).run { isAppearanceLightStatusBars = !dark && !overPhoto; isAppearanceLightNavigationBars = !dark }
-            }
+            val white = dark || platform.whiteBars
+            LaunchedEffect(white) { whiteBars = white; activity.drawBehindBars() }
             if (ready) BlitterUi(app, platform)
             else Box(Modifier.fillMaxSize().background(if (dark) Dark.desk else Light.desk))
         }
     }
+
+    /** The activity keeps the styles of the first call and sets them again when the phone turns, so they have to look at [whiteBars]. */
+    private fun ComponentActivity.drawBehindBars() =
+        enableEdgeToEdge(SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { whiteBars }, SystemBarStyle.auto(LIGHT_BUTTONS, DARK_BUTTONS) { whiteBars })
 
     /** Another app shares the photo of a receipt. */
     fun receive(photo: Uri) {
