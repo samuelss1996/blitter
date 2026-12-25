@@ -226,12 +226,10 @@ class AndroidPlatform(private val context: Context, override val version: String
         }
     }
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable override fun keyboardStays(): Boolean {
-        val density = LocalDensity.current
-        val target = WindowInsets.imeAnimationTarget.getBottom(density)
-        // With a real keyboard, the one of the phone may be only a small bar that takes no height.
-        return target > 0 || WindowInsets.ime.getBottom(density) == 0 && WindowInsets.isImeVisible
-    }
+    @Composable override fun keyboardTakesRoom() = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current) > 0
+    // With a real keyboard, the one of the phone may be only a small bar that takes no height.
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable override fun keyboardStays() = keyboardTakesRoom() || WindowInsets.ime.getBottom(LocalDensity.current) == 0 && WindowInsets.isImeVisible
     @Composable override fun WhiteBars() = DisposableEffect(Unit) { whiteBars = true; onDispose { whiteBars = false } }
     @Composable override fun reducedMotion(): Boolean {
         val resolver = LocalContext.current.contentResolver

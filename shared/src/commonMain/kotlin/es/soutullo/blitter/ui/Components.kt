@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -93,8 +92,6 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 val Soft = RoundedCornerShape(4.dp)
-
-@Composable fun keyboardOpen() = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
 /** Whether there is a text with the cursor, in the whole app. */
 class Writing {
@@ -238,15 +235,18 @@ private fun WindowInsets.onlyBottom() = only(WindowInsetsSides.Bottom)
 
 @Composable
 fun UndoBar(app: App, modifier: Modifier = Modifier) {
-    val message = app.state.undo?.message ?: return
-    Row(
-        modifier.padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Say(textOf(message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
-        Box(Modifier.tap { app.undo() }.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
-            Say(stringResource(Res.string.undo), size = 15f, color = if (colors.dark) colors.pen else Color(0xFFAFC4FF), weight = FontWeight.Bold)
+    val now = app.state.undo?.message
+    val message = whileOn(now != null, now)
+    Fading(now != null, modifier) {
+        if (message != null) Row(
+            Modifier.padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Say(textOf(message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
+            Box(Modifier.tap { app.undo() }.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
+                Say(stringResource(Res.string.undo), size = 15f, color = if (colors.dark) colors.pen else Color(0xFFAFC4FF), weight = FontWeight.Bold)
+            }
         }
     }
 }

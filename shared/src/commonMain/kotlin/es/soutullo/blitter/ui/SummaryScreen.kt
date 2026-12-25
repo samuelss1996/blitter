@@ -156,9 +156,10 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, shar
         ) {
             Column(Modifier.weight(1f).padding(end = 10.dp, top = if (big) 6.dp else 0.dp, bottom = if (big) 12.dp else 0.dp)) { Written(person.name, size = 33f); if (big) pays() }
             if (!big) pays()
-            Drawing(if (open) Icon.UP else Icon.DOWN, Modifier.padding(start = 2.dp), 22.dp, colors.pen, width = 2.dp)
+            val turn = turning(open)
+            Drawing(Icon.DOWN, Modifier.padding(start = 2.dp).graphicsLayer { rotationX = turn.value * 180 }, 22.dp, colors.pen, width = 2.dp)
         }
-        if (open) Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Folding(open, below = true) { Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             val own = remember(split, id) { split.own(id) }
             if (own.isEmpty()) Printed(stringResource(Res.string.nothing), Modifier.padding(start = 38.dp), 13.5f)
             for (row in own) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) {
@@ -170,7 +171,7 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, shar
                 Link(stringResource(Res.string.correct)) { app.correct(id) }
                 Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
             }
-        }
+        } }
     }
 }
 
@@ -228,7 +229,9 @@ private fun BoxScope.TipSheet(app: App, bill: Bill, split: Split) = Sheet(string
     }
     val round = money.roundedUp(split.total)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.CenterEnd) {
-        if (round != split.total) Link(stringResource(Res.string.round_to, money.text(round))) { focus.clearFocus(); app.tipRoundUp() }
+        val any = round != split.total
+        val to = whileOn(any, round)
+        Fading(any) { Link(stringResource(Res.string.round_to, money.text(to))) { focus.clearFocus(); app.tipRoundUp() } }
     }
     if (bill.hasService) Written(stringResource(Res.string.tip_has_service), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center)
     else if (bill.charges.isNotEmpty()) Say(stringResource(Res.string.tip_base, money.text(split.subtotal)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)

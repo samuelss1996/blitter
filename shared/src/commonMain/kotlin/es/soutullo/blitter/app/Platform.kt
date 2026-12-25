@@ -56,6 +56,9 @@ interface Platform {
     /** Whether the keyboard is open or opening. False as soon as it starts to close. */
     @Composable fun keyboardStays(): Boolean
 
+    /** The same, but only if it takes room from the page. */
+    @Composable fun keyboardTakesRoom(): Boolean
+
     /** While it is on the screen, the clock, the battery and the buttons of the system are white. */
     @Composable fun WhiteBars()
 

@@ -65,7 +65,7 @@ private fun Screens(app: App, platform: Platform) {
                     Screen.Home -> HomeScreen(shown, platform)
                     is Screen.Camera -> CameraScreen(shown, platform)
                     is Screen.Review -> ReviewScreen(shown, platform)
-                    Screen.Names -> NamesScreen(shown)
+                    Screen.Names -> NamesScreen(shown, platform)
                     is Screen.Pick -> PickScreen(shown)
                     is Screen.Rest -> RestScreen(shown)
                     is Screen.Ad -> AdScreen(shown, platform)

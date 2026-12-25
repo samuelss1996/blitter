@@ -152,11 +152,13 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
                 Printed(line.name, bold = on, lines = 2)
                 if (big) Printed(app.money.text(line.amount), color = colors.faded, lines = 1)
             }
-            if (on) Shares(app, line, mine)
+            FoldingInLine(on) { Shares(app, line, whileOn(on, mine)) }
             // Always in the same place, whatever there is to its left.
             if (!big) Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
         }
-        if (help.isNotEmpty()) Say(help, Modifier.offset(y = if (big) 0.dp else (-9).dp).padding(start = 37.dp), 13.5f, colors.faded, lines = if (big) 2 else 1)
+        Folding(help.isNotEmpty(), below = true) {
+            Say(whileOn(help.isNotEmpty(), help), Modifier.offset(y = if (big) 0.dp else (-9).dp).padding(start = 37.dp), 13.5f, colors.faded, lines = if (big) 2 else 1)
+        }
     }
 }
 
@@ -164,9 +166,11 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
 @Composable
 private fun Shares(app: App, line: Line, mine: Int) = Row(verticalAlignment = Alignment.CenterVertically) {
     val shares = pluralStringResource(Res.plurals.shares, mine, mine)
-    if (mine > 1) {
-        Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares) { app.moreShares(line.id, -1) }
-        Written("$mine", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
+    FoldingInLine(mine > 1) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares) { app.moreShares(line.id, -1) }
+            Written("${whileOn(mine > 1, mine)}", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
+        }
     }
     Step(Icon.PLUS, stringResource(Res.string.more, line.name), shares) { app.moreShares(line.id, 1) }
 }

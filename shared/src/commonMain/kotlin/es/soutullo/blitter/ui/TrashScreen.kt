@@ -41,7 +41,7 @@ fun TrashScreen(app: App, platform: Platform) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
                 Say(stringResource(Res.string.trash), Modifier.weight(1f).semantics { heading() }, 22f, weight = FontWeight.Bold, lines = 1)
-                if (trash.isNotEmpty()) Link(stringResource(Res.string.empty_trash), Modifier.padding(horizontal = 10.dp), 16f) { app.show(Overlay.EmptyTrash) }
+                Fading(trash.isNotEmpty()) { Link(stringResource(Res.string.empty_trash), Modifier.padding(horizontal = 10.dp), 16f) { app.show(Overlay.EmptyTrash) } }
             }
         },
         over = {

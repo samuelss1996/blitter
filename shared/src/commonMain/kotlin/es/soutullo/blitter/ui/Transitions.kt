@@ -50,7 +50,7 @@ const val APPEAR = 220
 const val LEAVE = 260
 /** What is left when the finger leaves. */
 private const val END = 200
-private val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Each different page. Going to one with more [depth] is going forward. */
 private data class Place(val type: KClass<out Screen>, val depth: Int)
@@ -74,7 +74,7 @@ private class Last(var state: State) { var still: App? = null }
 
 /** The app while [on]. If not, how it was, or how it [will] be, so what is leaving or may come does not change or answer. */
 @Composable
-private fun App.whileOn(on: Boolean, will: State? = null): App {
+fun App.whileOn(on: Boolean, will: State? = null): App {
     val last = remember { Last(state) }
     if (on) return also { last.state = state; last.still = null }
     if (will != null && will !== last.state) {
