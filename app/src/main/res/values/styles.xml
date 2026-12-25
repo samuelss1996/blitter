@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="desk">#F2F3F5</color>
+    <color name="icon">#1B46C9</color>
 
     <style name="Blitter" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/desk</item>
