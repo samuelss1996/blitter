@@ -45,6 +45,7 @@ enum class Icon(data: String, val filled: Boolean = false) {
     MORE(circle(12f, 5.5f, 1.8f) + circle(12f, 12f, 1.8f) + circle(12f, 18.5f, 1.8f), filled = true),
     DOWN("M7 10l5 5 5-5"),
     UP("M7 14.500l5-5 5 5"),
+    RIGHT("M10 7l5 5-5 5"),
     PLUS("M12 6v12M6 12h12"),
     MINUS("M6 12h12"),
     SCISSORS(circle(5.5f, 7f, 2.4f) + circle(5.5f, 17f, 2.4f) + "M7.500 8.500L20 17M7.500 15.500L20 7"),

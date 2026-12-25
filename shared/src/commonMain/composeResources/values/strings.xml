@@ -153,7 +153,6 @@
     <string name="remove_ads_summary">Pay once, whatever you want</string>
     <string name="remove_ads_help">Choose how much. Any option removes them for good.</string>
     <string name="support">Support Blitter</string>
-    <string name="support_summary">You have no ads any more. Thank you!</string>
     <string name="support_help">It is just support: it adds nothing.</string>
     <string name="not_now">Not now</string>
     <string name="purchase_done">Done. No more ads!</string>
@@ -193,6 +192,9 @@
     <string name="tip_base">The percentage is over %1$s, without discounts or taxes.</string>
 
     <!-- Settings -->
+    <string name="new_bills">New bills</string>
+    <string name="the_app">App</string>
+    <string name="your_data">Your data</string>
     <string name="default_tip">Usual tip</string>
     <string name="default_tip_help">Added on its own, unless the receipt already has a service charge</string>
     <string name="currency">Currency</string>
@@ -204,9 +206,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="vibration">Vibration</string>
-    <string name="vibration_help">When marking and when reading a receipt</string>
     <string name="contact">Contact</string>
-    <string name="contact_help">Bugs, ideas or questions</string>
     <string name="privacy">Privacy policy</string>
     <string name="trash">Trash</string>
     <string name="empty_trash">Empty</string>
@@ -217,7 +217,6 @@
     <string name="delete_for_ever">Delete for ever</string>
     <string name="restored">Bill restored</string>
     <string name="erase">Delete app data</string>
-    <string name="erase_help">It includes all the bills and recent names</string>
     <string name="erase_title">Delete everything?</string>
     <string name="erase_all">Delete everything</string>
     <string name="erase_message">All the bills, the ones in the trash and the recent names will be deleted. This cannot be undone.</string>
@@ -237,10 +236,6 @@
     <plurals name="chosen">
         <item quantity="one">%1$d chosen</item>
         <item quantity="other">%1$d chosen</item>
-    </plurals>
-    <plurals name="trash_help">
-        <item quantity="one">Bills deleted in the last day</item>
-        <item quantity="other">Bills deleted in the last %1$d days</item>
     </plurals>
     <plurals name="days_left">
         <item quantity="one">%1$d day left</item>
