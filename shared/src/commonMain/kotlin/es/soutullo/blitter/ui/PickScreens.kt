@@ -149,10 +149,11 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
             Column(Modifier.padding(start = 9.dp).weight(1f)) {
-                Printed(line.name, bold = on, lines = 2)
+                // In one line, or it would break in two when the shares appear.
+                Printed(line.name, bold = on, lines = if (big) 2 else 1)
                 if (big) Printed(app.money.text(line.amount), color = colors.faded, lines = 1)
             }
-            FoldingInLine(on) { Shares(app, line, whileOn(on, mine)) }
+            Beside(on) { Shares(app, line, whileOn(on, mine)) }
             // Always in the same place, whatever there is to its left.
             if (!big) Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
         }
@@ -166,7 +167,7 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
 @Composable
 private fun Shares(app: App, line: Line, mine: Int) = Row(verticalAlignment = Alignment.CenterVertically) {
     val shares = pluralStringResource(Res.plurals.shares, mine, mine)
-    FoldingInLine(mine > 1) {
+    Beside(mine > 1) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares) { app.moreShares(line.id, -1) }
             Written("${whileOn(mine > 1, mine)}", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)

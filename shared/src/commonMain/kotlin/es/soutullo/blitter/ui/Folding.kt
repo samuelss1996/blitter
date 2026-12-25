@@ -14,11 +14,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -85,10 +83,9 @@ fun Folding(on: Boolean, below: Boolean = false, content: @Composable () -> Unit
 fun FoldingWhole(on: Boolean, content: @Composable () -> Unit) =
     Shown(on, Modifier, expandVertically(folding(), Alignment.Top, clip = false), shrinkVertically(folding(), Alignment.Top, clip = false), content, whole = true)
 
-/** The same, in a line. */
+/** Something small in a line. It takes its room at once: little by little, the text beside it would lose its letters one by one. */
 @Composable
-fun FoldingInLine(on: Boolean, content: @Composable () -> Unit) =
-    Shown(on, Modifier, expandHorizontally(folding(), Alignment.End, clip = false), shrinkHorizontally(folding(), Alignment.End, clip = false), content, whole = true)
+fun Beside(on: Boolean, content: @Composable () -> Unit) = Shown(on, Modifier, fadeIn(tween(FOLD - GONE), 0.01f), fadeOut(tween(GONE)), content)
 
 /** Something with its own room, or over the rest. */
 @Composable

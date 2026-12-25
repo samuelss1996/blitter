@@ -127,7 +127,7 @@ private fun NameLine(
                 hint = if (first) stringResource(Res.string.name) else "", hintStyle = letters.written(24f, colors.hint), capital = KeyboardCapitalization.Words,
                 onAction = onNext, wanted = app.state.focus.let { it == Focus.Name(id) || first && it == Focus.NextPerson }, onWanted = app::focused, onFocus = onFocus,
             )
-            FoldingInLine(current && person != null) { IconButton(Icon.CLOSE, stringResource(Res.string.remove_name), Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(id) } }
+            Beside(current && person != null) { IconButton(Icon.CLOSE, stringResource(Res.string.remove_name), Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(id) } }
         }
     }
 }
