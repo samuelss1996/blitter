@@ -2,12 +2,15 @@ package es.soutullo.blitter.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -27,6 +30,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,9 +59,18 @@ fun <T> whileOn(on: Boolean, value: T): T {
 }
 
 @Composable
-private fun Shown(on: Boolean, modifier: Modifier, enter: EnterTransition, exit: ExitTransition, content: @Composable () -> Unit) {
+private fun Shown(on: Boolean, modifier: Modifier, enter: EnterTransition, exit: ExitTransition, content: @Composable () -> Unit, whole: Boolean = false) {
     val still = LocalStill.current
-    AnimatedVisibility(on, modifier, if (still) EnterTransition.None else enter, if (still) ExitTransition.None else exit) { Box(Modifier.leaving(!on)) { content() } }
+    AnimatedVisibility(on, modifier, if (still) EnterTransition.None else enter, if (still) ExitTransition.None else exit) {
+        Box((if (whole && !still) seenWhole() else Modifier).leaving(!on)) { content() }
+    }
+}
+
+/** Fades without being cut to its room. The fade of the system draws it apart first, in a picture of that size. */
+@Composable
+private fun AnimatedVisibilityScope.seenWhole(): Modifier {
+    val shown = transition.animateFloat({ if (targetState == EnterExitState.Visible) tween(FOLD - GONE, GONE) else tween(GONE) }, "shown") { if (it == EnterExitState.Visible) 1f else 0.01f }
+    return Modifier.graphicsLayer { alpha = shown.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
 }
 
 /** Something that is not always there: its room opens and closes little by little. It hides under what is above or, if [below], under what is below. */
@@ -66,10 +80,15 @@ fun Folding(on: Boolean, below: Boolean = false, content: @Composable () -> Unit
     Shown(on, Modifier, appear + expandVertically(folding(), edge), vanish + shrinkVertically(folding(), edge), content)
 }
 
+/** The same for something small, that would look cut: it is seen whole, once there is room for it and until there is not. */
+@Composable
+fun FoldingWhole(on: Boolean, content: @Composable () -> Unit) =
+    Shown(on, Modifier, expandVertically(folding(), Alignment.Top, clip = false), shrinkVertically(folding(), Alignment.Top, clip = false), content, whole = true)
+
 /** The same, in a line. */
 @Composable
 fun FoldingInLine(on: Boolean, content: @Composable () -> Unit) =
-    Shown(on, Modifier, appear + expandHorizontally(folding(), Alignment.End), vanish + shrinkHorizontally(folding(), Alignment.End), content)
+    Shown(on, Modifier, expandHorizontally(folding(), Alignment.End, clip = false), shrinkHorizontally(folding(), Alignment.End, clip = false), content, whole = true)
 
 /** Something with its own room, or over the rest. */
 @Composable

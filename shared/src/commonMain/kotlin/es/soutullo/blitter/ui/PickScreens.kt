@@ -156,7 +156,7 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
             // Always in the same place, whatever there is to its left.
             if (!big) Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
         }
-        Folding(help.isNotEmpty(), below = true) {
+        FoldingWhole(help.isNotEmpty()) {
             Say(whileOn(help.isNotEmpty(), help), Modifier.offset(y = if (big) 0.dp else (-9).dp).padding(start = 37.dp), 13.5f, colors.faded, lines = if (big) 2 else 1)
         }
     }
