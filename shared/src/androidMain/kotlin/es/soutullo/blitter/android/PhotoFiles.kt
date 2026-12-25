@@ -28,6 +28,8 @@ class PhotoFiles(private val context: Context) : Photos {
         folder.listFiles()?.filter { it.name !in names && it.lastModified() < old }?.forEach { it.delete() }
     }
 
+    fun deleteAll() { folder.listFiles()?.forEach { it.delete() } }
+
     fun save(photo: Bitmap): String {
         val name = "${UUID.randomUUID()}.jpg"
         File(folder, name).outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }

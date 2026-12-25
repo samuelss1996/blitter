@@ -51,6 +51,7 @@ class Blitter(private val context: Context, version: String, adUnit: String) {
             scope.launch(disk) { runCatching { store.save(bills, deleted, recents) }.onFailure { Log.e(TAG, "Could not save", it) } }
         },
         saveSettings = platform::saveSettings,
+        erased = { scope.launch(disk) { context.deleteDatabase(OLD_BILLS); platform.photos.deleteAll() } },
     )
 
     private fun start(openBill: Long?) {
@@ -71,12 +72,12 @@ class Blitter(private val context: Context, version: String, adUnit: String) {
         }
     }
 
-    /** `Bills.db` stays as it was, in case something goes wrong. */
+    /** The old file stays as it was, in case something goes wrong, until everything is erased. */
     private fun importOld(tax: String, me: String) {
-        val file = context.getDatabasePath("Bills.db")
+        val file = context.getDatabasePath(OLD_BILLS)
         try {
             val old = if (file.exists()) AndroidSQLiteDriver().open(file.path) else null
-            val data = old?.let { OldDatabase(it, platform.localMoney, tax) }
+            val data = old?.let { OldDatabase(it, platform.localMoney, tax, me) }
             val recents = data?.recents() ?: Recents()
             store.import(data?.bills().orEmpty(), if (recents.all.any { it.equals(me, ignoreCase = true) }) recents else recents.copy(all = listOf(me) + recents.all))
             old?.close()
@@ -103,5 +104,5 @@ class Blitter(private val context: Context, version: String, adUnit: String) {
 
     val openBill get() = app.state.bill?.id
 
-    private companion object { const val TAG = "Blitter" }
+    private companion object { const val TAG = "Blitter"; const val OLD_BILLS = "Bills.db" }
 }

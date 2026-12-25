@@ -20,7 +20,6 @@
     <string name="join_two_before_i">%1$s e %2$s</string>
     <string name="join_more">%1$s y %2$d más</string>
     <string name="you">tú</string>
-    <string name="percent">%1$s %</string>
     <string name="search">Buscar</string>
     <string name="search_hint">Buscar cuenta</string>
     <string name="search_none">Ninguna cuenta se llama así</string>

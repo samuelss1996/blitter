@@ -172,6 +172,11 @@ class RemoveAdsBillingManager(
                 return@queryPurchasesAsync
             }
 
+            // Paid while the app was closed. If nobody consumes them, Google Play gives the money back.
+            if (!purchaseInProgress) {
+                purchases.filter { it.kind() == BillingProductKind.SUPPORT && it.isCompletedKnownPurchase() }.forEach { consumeSupportPurchase(it) }
+            }
+
             val queryResult = billingResult.toPurchaseQueryResult(purchases, removeAdsProductIdSet)
             when (queryResult.status) {
                 RemoveAdsPurchaseStatus.OWNED -> {
@@ -249,17 +254,15 @@ class RemoveAdsBillingManager(
         when (billingResult.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 val purchase = purchases.findCompletedKnownPurchase(launchedProductId)
-                if (purchase == null) {
-                    confirmPurchaseOutcome(RemoveAdsBillingError.UNKNOWN)
-                } else {
-                    processCompletedPurchase(purchase, PurchaseSource.NEW_PURCHASE)
+                val pending = purchases.orEmpty().any { it.purchaseState == Purchase.PurchaseState.PENDING }
+                when {
+                    purchase != null -> processCompletedPurchase(purchase, PurchaseSource.NEW_PURCHASE)
+                    // Paid later, for example in cash. Google Play tells when it is done.
+                    pending -> endPurchase { listener.onPurchaseCancelled() }
+                    else -> confirmPurchaseOutcome(RemoveAdsBillingError.UNKNOWN)
                 }
             }
-            BillingClient.BillingResponseCode.USER_CANCELED -> {
-                purchaseInProgress = false
-                launchedProductId = null
-                dispatch { listener.onPurchaseCancelled() }
-            }
+            BillingClient.BillingResponseCode.USER_CANCELED -> endPurchase { listener.onPurchaseCancelled() }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                 val source = if (launchedProductId in supportProductIdSet) {
                     PurchaseSource.NEW_PURCHASE
@@ -306,11 +309,13 @@ class RemoveAdsBillingManager(
         }, PURCHASE_CONFIRMATION_RETRY_DELAY_MILLIS)
     }
 
-    private fun failPurchase(error: RemoveAdsBillingError) {
+    private fun failPurchase(error: RemoveAdsBillingError) = endPurchase { listener.onPurchaseFailed(error) }
+
+    private fun endPurchase(tell: () -> Unit) {
         purchaseInProgress = false
         launchedProductId = null
         purchaseConfirmationAttempts = 0
-        dispatch { listener.onPurchaseFailed(error) }
+        dispatch(tell)
     }
 
     private fun processCompletedPurchase(
@@ -333,11 +338,7 @@ class RemoveAdsBillingManager(
             source: PurchaseSource,
             onProcessed: (() -> Unit)?
     ) {
-        purchaseInProgress = false
-        launchedProductId = null
-        purchaseConfirmationAttempts = 0
-
-        dispatch {
+        endPurchase {
             when (source) {
                 PurchaseSource.NEW_PURCHASE -> listener.onPurchaseCompleted(kind)
                 PurchaseSource.RESTORE -> listener.onPurchaseRestored()

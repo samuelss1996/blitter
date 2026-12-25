@@ -46,7 +46,7 @@ fun PickScreen(app: App) {
     val screen = app.state.screen as? Screen.Pick ?: return
     val bill = app.state.bill ?: return
     val person = bill.people.getOrNull(screen.index) ?: return
-    val me = app.isMe(person.name)
+    val me = person.isMe
     val next = bill.people.getOrNull(screen.index + 1)
     val pending = remember(bill) { Split(bill).pendingLines.isNotEmpty() }
     // Each person starts at the top of the list.
@@ -61,7 +61,7 @@ fun PickScreen(app: App) {
                     MainButton(
                         when {
                             screen.amending -> stringResource(Res.string.done)
-                            next != null -> if (app.isMe(next.name)) stringResource(Res.string.next_you) else stringResource(Res.string.next_person, next.name)
+                            next != null -> if (next.isMe) stringResource(Res.string.next_you) else stringResource(Res.string.next_person, next.name)
                             pending -> stringResource(Res.string.see_rest)
                             else -> stringResource(Res.string.see_bill)
                         },
@@ -81,7 +81,7 @@ fun PickScreen(app: App) {
                         Modifier.padding(top = 8.dp, bottom = 16.dp).padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 10.dp),
                         Arrangement.spacedBy(6.dp),
                     ) {
-                        for (c in bill.charges) Row { Printed(c.name, Modifier.weight(1f), color = colors.faded); Printed(app.money.text(c.amount), color = colors.faded) }
+                        for (c in bill.charges) Row { Printed(app.label(c), Modifier.weight(1f), color = colors.faded); Printed(app.money.text(c.amount), color = colors.faded) }
                         Row { Printed(stringResource(Res.string.total), Modifier.weight(1f)); Printed(app.money.text(bill.total), bold = true) }
                     }
                 }
@@ -106,7 +106,7 @@ private fun QuickLine(app: App, bill: Bill, person: Int) = Row(
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) { CheckBox(all); Say(stringResource(Res.string.everything), weight = FontWeight.SemiBold) }
     val previous = app.previous
-    if (previous != null) Link(stringResource(Res.string.same_as, app.called(previous.name)), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copyPrevious() }
+    if (previous != null) Link(stringResource(Res.string.same_as, called(previous)), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copyPrevious() }
 }
 
 @Composable
@@ -114,7 +114,7 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
     val shares = bill.sharesOf(line)
     val mine = shares[person] ?: 0
     val on = mine > 0
-    val help = whoElse(app, bill, line, person, mine)
+    val help = whoElse(bill, line, person, mine)
     Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
@@ -144,14 +144,14 @@ private fun Step(icon: Icon, label: String, action: () -> Unit) = Box(Modifier.s
 }
 
 @Composable
-private fun whoElse(app: App, bill: Bill, line: Line, person: Int, mine: Int): String {
+private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int): String {
     if (line.everyone) return stringResource(Res.string.among_all)
     val shares = bill.sharesOf(line)
     val others = bill.people.filter { it.id != person && it.id in shares }
     if (others.isEmpty()) return if (mine > 1) pluralStringResource(Res.plurals.shares, mine, mine) else ""
     val count = shares.values.any { it > 1 }
-    val names = joined(others.map { p -> app.called(p.name) + if (count) " (${shares[p.id]})" else "" })
-    val me = others.any { app.isMe(it.name) }
+    val names = joined(others.map { p -> called(p) + if (count) " (${shares[p.id]})" else "" })
+    val me = others.any { it.isMe }
     return when {
         mine > 0 -> stringResource(Res.string.took_also, names)
         others.size == 1 && me -> stringResource(Res.string.took_you) + if (count) " (${shares[others[0].id]})" else ""

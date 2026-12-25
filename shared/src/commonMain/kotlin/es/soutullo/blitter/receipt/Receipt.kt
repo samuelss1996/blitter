@@ -23,9 +23,22 @@ data class Receipt(val name: String?, val items: List<ReadItem>, val charges: Li
     val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
     val balanced get() = items.isNotEmpty() && total != null && total == sum
 
-    /** Adds the photo of the rest of a long receipt, skipping the products that are in both. */
-    fun plus(next: Receipt): Receipt {
-        val photo = (items + charges.map { it.item }).maxOfOrNull { it.photo + 1 } ?: 0
+    /** Where prices include taxes, the receipt also prints how much they are. They do not add to the total. */
+    fun withoutIncludedTaxes(): Receipt {
+        val extra = charges.filter { it.kind != ChargeKind.DISCOUNT }
+        if (total == null || balanced || extra.isEmpty() || extra.size > 8) return this
+        // The combination that keeps the most charges.
+        val sets = (0 until (1 shl extra.size) - 1).sortedByDescending { it.countOneBits() }
+        for (set in sets) {
+            val out = extra.filterIndexed { i, _ -> set and (1 shl i) == 0 }
+            val keep = copy(charges = charges.filter { c -> out.none { it === c } })
+            if (keep.balanced) return keep
+        }
+        return this
+    }
+
+    /** Adds the rest of a long receipt, read in photo number [photo], skipping the products that are in both. */
+    fun plus(next: Receipt, photo: Int): Receipt {
         val repeated = (minOf(items.size, next.items.size) downTo 1).firstOrNull { n ->
             items.takeLast(n).zip(next.items.take(n)).all { (a, b) -> a.amount == b.amount && similar(a.name, b.name) }
         } ?: 0
@@ -35,7 +48,7 @@ data class Receipt(val name: String?, val items: List<ReadItem>, val charges: Li
             charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
                 next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
             next.total ?: total,
-        )
+        ).withoutIncludedTaxes()
     }
 }
 

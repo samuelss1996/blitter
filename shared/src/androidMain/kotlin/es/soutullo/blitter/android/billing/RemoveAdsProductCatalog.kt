@@ -29,10 +29,6 @@ object RemoveAdsProductCatalog {
             SUPPORT_CRY
     )
 
-    fun containsAny(products: List<String>): Boolean {
-        return products.any { it in removeAdsProductIds }
-    }
-
     fun kindOf(productId: String): BillingProductKind? {
         return when (productId) {
             in removeAdsProductIds -> BillingProductKind.REMOVE_ADS

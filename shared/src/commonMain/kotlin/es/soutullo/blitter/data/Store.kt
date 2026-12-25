@@ -37,12 +37,7 @@ class Store(private val db: SQLiteConnection) {
     fun recents(): Recents = value(RECENTS)?.let { runCatching { json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
 
     fun save(bills: List<Bill>, deleted: Collection<Long> = emptyList(), recents: Recents? = null) = transaction {
-        db.prepare("INSERT OR REPLACE INTO bill (id, date, content) VALUES (?, ?, ?)").use { q ->
-            for (b in bills) {
-                q.bindLong(1, b.id); q.bindLong(2, b.date); q.bindText(3, json.encodeToString(b))
-                q.step(); q.reset()
-            }
-        }
+        put(bills, "REPLACE")
         db.prepare("DELETE FROM bill WHERE id = ?").use { q -> for (id in deleted) { q.bindLong(1, id); q.step(); q.reset() } }
         if (recents != null) put(RECENTS, json.encodeToString(recents))
     }
@@ -51,12 +46,12 @@ class Store(private val db: SQLiteConnection) {
 
     /** Saves the data of versions 1 and 2 and remembers it, so it is not imported again. */
     fun import(bills: List<Bill>, recents: Recents) = transaction {
-        saveAll(bills)
+        put(bills, "IGNORE")
         put(RECENTS, json.encodeToString(recents))
         put(IMPORTED, bills.size.toString())
     }
 
-    private fun saveAll(bills: List<Bill>) = db.prepare("INSERT OR IGNORE INTO bill (id, date, content) VALUES (?, ?, ?)").use { q ->
+    private fun put(bills: List<Bill>, ifThere: String) = db.prepare("INSERT OR $ifThere INTO bill (id, date, content) VALUES (?, ?, ?)").use { q ->
         for (b in bills) { q.bindLong(1, b.id); q.bindLong(2, b.date); q.bindText(3, json.encodeToString(b)); q.step(); q.reset() }
     }
 

@@ -13,8 +13,13 @@ enum class Step { REVIEW, NAMES, PICK, REST, DONE }
 @Serializable
 data class Area(val photo: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
+enum class PersonKind { NAMED, ME, UNNAMED }
+
+/** What someone is does not depend on the name, which is in the language the bill was made in. */
 @Serializable
-data class Person(val id: Int, val name: String)
+data class Person(val id: Int, val name: String, val kind: PersonKind = PersonKind.NAMED) {
+    val isMe get() = kind == PersonKind.ME
+}
 
 @Serializable
 data class Line(
@@ -64,7 +69,11 @@ data class Charge(
 }
 
 @Serializable
-data class Tip(val percent: Int = 0, val fixed: Long? = null)
+data class Tip(
+    val percent: Int = 0, val fixed: Long? = null,
+    /** If not, it is the usual one and can still change. */
+    val chosen: Boolean = false,
+)
 
 @Serializable
 data class Bill(
@@ -88,6 +97,10 @@ data class Bill(
     val nextId: Int = 1,
 ) {
     val productsTotal get() = lines.sumOf { it.amount }
+    val isEmpty get() = lines.isEmpty() && charges.isEmpty()
+
+    /** Nothing in it, or only what was read: nothing of what the user did would be lost with it. */
+    val isUntouched get() = isEmpty || source == Source.PHOTO && people.isEmpty() && lines.none { it.nameByHand || it.amountByHand } && charges.none { it.nameByHand || it.amountByHand }
     val chargesTotal get() = charges.sumOf { it.amount }
     val total get() = productsTotal + chargesTotal
     val hasService get() = charges.any { it.kind == ChargeKind.SERVICE && it.amount > 0 }

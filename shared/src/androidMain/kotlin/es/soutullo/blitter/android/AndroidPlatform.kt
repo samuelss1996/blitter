@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.Settings.Global
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +28,7 @@ import es.soutullo.blitter.app.Settings
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.model.Money
 import java.io.File
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.text.DecimalFormat
 import java.text.NumberFormat
@@ -96,15 +98,19 @@ class AndroidPlatform(private val context: Context, override val version: String
     // Other apps
 
     override fun share(image: ImageBitmap, title: String) {
+        val uri = try { saved(image, title) } catch (e: IOException) { Log.e("Blitter", "Could not save the image", e); return }
+        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(context.contentResolver, title, uri)
+        start(Intent.createChooser(send, null))
+    }
+
+    private fun saved(image: ImageBitmap, title: String): Uri {
         val folder = File(context.cacheDir, "images").apply { mkdirs() }
         folder.listFiles()?.filter { it.lastModified() < now() - DateUtils.DAY_IN_MILLIS }?.forEach { it.delete() }
         val name = title.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(40).ifEmpty { "Blitter" }
         val file = File(folder, "$name.png")
         file.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newUri(context.contentResolver, title, uri)
-        start(Intent.createChooser(send, null))
+        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
     override fun writeToDeveloper() = start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$DEVELOPER?subject=" + Uri.encode("Blitter $version"))))

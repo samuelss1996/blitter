@@ -99,7 +99,7 @@ fun CameraScreen(app: App, platform: Platform) {
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 18.dp).background(if (caught) Color.White else Color(0xBB000000), Soft)
                         .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    if (caught) Written(stringResource(help), size = 25f, color = Color(0xFF1B46C9))
+                    if (caught) Written(stringResource(help), size = 25f, color = Light.pen)
                     else Say(stringResource(help), size = 14f, color = Color.White, weight = FontWeight.Medium, align = TextAlign.Center)
                 }
             }
