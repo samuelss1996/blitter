@@ -52,7 +52,7 @@ fun NamesScreen(app: App) {
     var current by remember { mutableStateOf<Int?>(null) }
     val keyboard = keyboardOpen()
     // Leaving a line removes it if it is empty and tells apart the repeated names.
-    LaunchedEffect(current) { if (current == null) { delay(180); app.tidyPeople() } }
+    LaunchedEffect(current, app) { if (current == null) { delay(180); app.tidyPeople() } }
     val count = bill.people.count { it.name.isNotBlank() }
     val writing = bill.people.firstOrNull { it.id == current }?.name?.trim().orEmpty()
 

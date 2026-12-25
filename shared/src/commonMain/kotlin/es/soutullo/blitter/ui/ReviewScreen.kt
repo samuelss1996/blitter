@@ -96,7 +96,7 @@ fun ReviewScreen(app: App, platform: Platform) {
     val focus = LocalFocusManager.current
     // Row with the cursor. Zero is the total or the name, null is none.
     var current by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(current == null) { if (current == null) { delay(200); app.tidyReview() } }
+    LaunchedEffect(current == null, app) { if (current == null) { delay(200); app.tidyReview() } }
     val onFocus = { id: Int -> { on: Boolean -> if (on) current = id else if (current == id) current = null } }
     val keyboard = keyboardOpen()
     val writing = bill.source == Source.HAND

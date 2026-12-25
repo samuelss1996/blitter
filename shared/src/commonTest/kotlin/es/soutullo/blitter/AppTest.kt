@@ -576,6 +576,19 @@ class AppTest {
         assertEquals(state.bills.associateBy { it.id }, saved.toMap())
     }
 
+    /** Looking at where back leads does not go there. */
+    @Test
+    fun lookingBack() = with(app()) {
+        finished()
+        val now = state
+        val kept = saved.toMap()
+        val there = beforeThis()
+        assertEquals(now, state)
+        assertEquals(kept, saved.toMap())
+        back()
+        assertEquals(there, state)
+    }
+
     /** Touches everything at random: it must not crash, and the amounts must always add up. */
     @Test
     fun anythingInAnyOrder() {
@@ -608,7 +621,7 @@ class AppTest {
     }
 
     private fun App.step(r: Random, text: String, any: (List<Int>) -> Int?) {
-        if (r.nextInt(12) == 0) return back()
+        if (r.nextInt(12) == 0) return beforeThis().let { there -> back(); if (!still) assertEquals(there, state) }
         if (r.nextInt(12) == 0) return undo()
         when (val o = state.overlay) {
             Overlay.NoTotal -> return if (r.nextBoolean()) photoOfTheRest() else photoIsComplete()

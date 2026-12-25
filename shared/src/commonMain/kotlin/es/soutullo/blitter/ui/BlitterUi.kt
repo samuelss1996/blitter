@@ -31,10 +31,9 @@ fun BlitterUi(app: App, platform: Platform) {
         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.35f))) {
             // Before Android 9, whatever loses the focus gives it to the first thing that wants it. Without this, a text field.
             Box(Modifier.fillMaxSize().focusTarget().background(colors.paper)) {
-                platform.OnBack(app.canGoBack) { app.back() }
                 val focus = LocalFocusManager.current
                 LaunchedEffect(app.state.screen::class) { if (app.state.focus == null) focus.clearFocus() }
-                Pages(app) { shown ->
+                Pages(app, platform) { shown ->
                     when (shown.state.screen) {
                         Screen.Home -> HomeScreen(shown, platform)
                         is Screen.Camera -> CameraScreen(shown, platform)

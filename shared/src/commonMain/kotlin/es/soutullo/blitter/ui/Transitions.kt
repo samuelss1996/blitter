@@ -6,6 +6,10 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -17,7 +21,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -28,12 +36,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Overlay
+import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Screen
+import es.soutullo.blitter.app.Sight
 import es.soutullo.blitter.app.State
+import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 
 private const val MOVE = 320
 private const val APPEAR = 220
+/** What is left when the finger leaves. */
+private const val END = 200
 private val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Each different page. Going to one with more [depth] is going forward. */
@@ -53,29 +66,86 @@ private val Screen.place get() = Place(this::class, when (this) {
 })
 
 /** Remembers how something was the last time it could be used. */
-private class Last { var state: State? = null }
+private class Last(var state: State) { var still: App? = null }
 
-/** The app while [on]. After that, how it was, so what is leaving does not change or answer. */
+/** The app while [on]. If not, how it was, or how it [will] be, so what is leaving or may come does not change or answer. */
 @Composable
-private fun App.whileOn(on: Boolean): App {
-    val last = remember { Last() }
-    if (on) { last.state = state; return this }
-    return remember(last.state) { stillAt(last.state ?: state) }
+private fun App.whileOn(on: Boolean, will: State? = null): App {
+    val last = remember { Last(state) }
+    if (on) return also { last.state = state; last.still = null }
+    if (will != null && will !== last.state) {
+        last.state = will
+        // The camera has not read anything yet.
+        last.still = stillAt(will, Sight.NOTHING)
+    }
+    return last.still ?: stillAt(last.state).also { last.still = it }
 }
 
-/** The page of the open screen. A new one comes in over the one before, and leaves the same way. */
+/** The back gesture, while the finger is on the screen. */
+private class Drag(val from: State, val to: State, val fromRight: Boolean) {
+    var part by mutableFloatStateOf(0f)
+    val page get() = to.screen.place.takeIf { it != from.screen.place }
+    /** It only closes what is on top. */
+    val closes get() = page == null && from.overlay != null && to.overlay == null
+}
+
+private val LocalDrag = compositionLocalOf<Drag?> { null }
+
+/** The page of the open screen. A new one comes in over the one before and leaves the same way, or following the finger. */
 @Composable
-fun Pages(app: App, page: @Composable (App) -> Unit) {
+fun Pages(app: App, platform: Platform, page: @Composable (App) -> Unit) {
     val still = LocalStill.current
     val place = app.state.screen.place
-    AnimatedContent(place, Modifier.fillMaxSize(), transitionSpec = {
-        val forward = targetState.depth >= initialState.depth
-        val time = tween<IntOffset>(MOVE, easing = Ease)
-        val change = if (still) EnterTransition.None togetherWith ExitTransition.None
-        else if (forward) slideIntoContainer(SlideDirection.Start, time) togetherWith slideOutOfContainer(SlideDirection.Start, time) { it / 4 }
-        else slideIntoContainer(SlideDirection.End, time) { it / 4 } togetherWith slideOutOfContainer(SlideDirection.End, time)
-        change.apply { targetContentZIndex = targetState.depth.toFloat() }.using(null)
-    }) { Box(Modifier.shadowBeside()) { page(app.whileOn(it == place)) } }
+    var drag by remember { mutableStateOf<Drag?>(null) }
+    /** The last one, which also says how the page ends its way when the finger leaves. */
+    var dragged by remember { mutableStateOf<Drag?>(null) }
+    fun Drag.isNow() = app.state.screen.place == from.screen.place && app.state.overlay == from.overlay
+    platform.OnBack(
+        app.canGoBack,
+        onMove = { part, fromRight ->
+            if (!still) (drag ?: Drag(app.state, app.beforeThis(), fromRight).also { drag = it; dragged = it }).part = part
+        },
+        onCancel = { drag = null },
+    ) {
+        // Something may have changed while the finger was moving: that is not what the user wanted to leave.
+        val stays = drag?.isNow() == false
+        drag = null
+        if (!stays) app.back()
+    }
+
+    val now = drag?.takeIf { it.isNow() }
+    val pages = remember { SeekableTransitionState(place) }
+    LaunchedEffect(place, now) {
+        val next = now?.page
+        when {
+            next != null -> snapshotFlow { now.part }.collect { pages.seekTo(it.coerceIn(0f, 1f), next) }
+            pages.currentState != place -> {
+                pages.animateTo(place, if (dragged != null) tween(END, easing = Ease) else null)
+                dragged = null
+            }
+            // The finger went back, and the page with it.
+            pages.targetState != place -> {
+                animate(pages.fraction, 0f, animationSpec = tween(END, easing = Ease)) { part, _ -> launch { if (part > 0f) pages.seekTo(part) } }
+                pages.snapTo(place)
+                dragged = null
+            }
+            else -> dragged = null
+        }
+    }
+    CompositionLocalProvider(LocalDrag provides now) {
+        rememberTransition(pages).AnimatedContent(Modifier.fillMaxSize(), transitionSpec = {
+            val finger = dragged?.takeIf { it.from.screen.place == initialState && it.page == targetState }
+            // The finger already has its own rhythm.
+            val time = tween<IntOffset>(MOVE, easing = if (finger != null) LinearEasing else Ease)
+            val change = when {
+                still -> EnterTransition.None togetherWith ExitTransition.None
+                finger != null -> (if (finger.fromRight) SlideDirection.Left else SlideDirection.Right).let { slideIntoContainer(it, time) { w -> w / 4 } togetherWith slideOutOfContainer(it, time) }
+                targetState.depth >= initialState.depth -> slideIntoContainer(SlideDirection.Start, time) togetherWith slideOutOfContainer(SlideDirection.Start, time) { it / 4 }
+                else -> slideIntoContainer(SlideDirection.End, time) { it / 4 } togetherWith slideOutOfContainer(SlideDirection.End, time)
+            }
+            change.apply { targetContentZIndex = targetState.depth.toFloat() }.using(null)
+        }) { Box(Modifier.shadowBeside()) { page(app.whileOn(it == place, now?.to?.takeIf { _ -> it == now.page })) } }
+    }
 }
 
 /** Two white pages need something between them. It is out of the screen when nothing moves. */
@@ -95,7 +165,11 @@ fun BoxScope.OnTop(app: App, content: @Composable BoxScope.(App, Overlay) -> Uni
     val on = app.state.overlay != null
     val still = LocalStill.current
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(on) { val end = if (on) 1f else 0f; if (still) shown.snapTo(end) else shown.animateTo(end, tween(APPEAR, easing = Ease)) }
+    val finger = LocalDrag.current?.takeIf { it.closes && !app.still }
+    LaunchedEffect(on, finger) {
+        val end = if (on) 1f else 0f
+        if (finger != null) snapshotFlow { finger.part }.collect { shown.snapTo(1 - it) } else if (still) shown.snapTo(end) else shown.animateTo(end, tween(APPEAR, easing = Ease))
+    }
     val visible by remember { derivedStateOf { shown.value > 0f } }
     val seen = app.whileOn(on)
     val overlay = seen.state.overlay
