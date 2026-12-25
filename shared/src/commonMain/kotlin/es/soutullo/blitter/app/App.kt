@@ -43,7 +43,7 @@ class App(
     private val erased: () -> Unit = {},
     initial: State = State(),
     /** Only to look at: nothing changes it. */
-    private val still: Boolean = false,
+    val still: Boolean = false,
 ) {
     private var current by mutableStateOf(initial)
     var state: State
@@ -58,8 +58,14 @@ class App(
     val usualMoney: Money get() = state.settings.currency?.let(moneyOf) ?: localMoneyOf()
     val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: usualMoney
 
-    /** This app as it was in [state]: for a screen that is leaving. */
-    fun stillAt(state: State) = App(clock, moneyOf, localMoneyOf, dateText, adsRemoved, { _, _, _ -> }, initial = state, still = true).also { it.words = words; it.sight = sight }
+    /** This app as it is in another [state]: for a screen that is leaving or may come. */
+    fun stillAt(state: State, sight: Sight = this.sight) = copyAt(state, still = true).also { it.sight = sight }
+
+    /** Where [back] leads, without going. */
+    fun beforeThis(): State = copyAt(state, still = false).apply { back() }.state
+
+    /** Nothing done in it is saved. */
+    private fun copyAt(state: State, still: Boolean) = App(clock, moneyOf, localMoneyOf, dateText, adsRemoved, { _, _, _ -> }, initial = state, still = still).also { it.words = words }
 
     /** Every change goes through here, so it is saved. */
     private fun set(next: State) {
@@ -171,7 +177,7 @@ class App(
 
     /** Called for each image of the camera, with what was read in it or null if the reader does not work. */
     fun read(page: Page?): Scan {
-        if (state.screen !is Screen.Camera || state.overlay != null) return Scan.NOTHING
+        if (still || state.screen !is Screen.Camera || state.overlay != null) return Scan.NOTHING
         if (page == null) {
             if (++failures >= MAX_FAILURES) sight = Sight.NO_READER
             return Scan.NOTHING

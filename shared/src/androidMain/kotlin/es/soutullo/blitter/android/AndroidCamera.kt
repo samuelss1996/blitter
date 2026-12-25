@@ -191,7 +191,7 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
     }
 
     @Composable
-    override fun permission(): Permission {
+    override fun permission(ask: Boolean): Permission {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         fun check() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -203,7 +203,7 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
             owner.lifecycle.addObserver(observer)
             onDispose { owner.lifecycle.removeObserver(observer) }
         }
-        LaunchedEffect(Unit) { if (!granted && !asked) { asked = true; launcher.launch(Manifest.permission.CAMERA) } }
+        LaunchedEffect(ask) { if (ask && !granted && !asked) { asked = true; launcher.launch(Manifest.permission.CAMERA) } }
         return Permission(granted) {
             val activity = context as? Activity
             // After two refusals Android does not ask any more: it can only be changed in the settings of the phone.

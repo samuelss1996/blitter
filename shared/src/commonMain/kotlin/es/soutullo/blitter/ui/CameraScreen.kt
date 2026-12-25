@@ -27,6 +27,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,15 +52,21 @@ import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
+private val DarkRoom = Color(0xFF111111)
+
 @Composable
 fun CameraScreen(app: App, platform: Platform) {
     val s = app.state
+    /** The camera does not open while it is only seen behind another page that may leave. */
+    var opened by remember { mutableStateOf(!app.still) }
+    LaunchedEffect(app) { if (!app.still) opened = true }
+    val now by rememberUpdatedState(app)
     val rest = (s.screen as? Screen.Camera)?.rest == true
     var caught by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Int, Photo?>?>(null) }
     var turn by remember { mutableIntStateOf(0) }
-    val permission = platform.camera.permission()
+    val permission = platform.camera.permission(opened)
     val onPhoto = { photo: Photo? -> result = turn++ to photo }
     val gallery = platform.camera.gallery(onPhoto) { reading = true }
 
@@ -81,7 +88,7 @@ fun CameraScreen(app: App, platform: Platform) {
 
     if (!permission.granted) NoPermission(app, permission.ask, gallery)
     else {
-        platform.WhiteStatusBar()
+        if (opened) platform.WhiteStatusBar()
         var torch by remember { mutableStateOf(false) }
         val low = isLow()
         // The camera stays open when the phone turns and the buttons change their place.
@@ -90,7 +97,7 @@ fun CameraScreen(app: App, platform: Platform) {
                 platform.camera.Preview(
                     Modifier.fillMaxSize(), torch, shots,
                     onRead = { page ->
-                        if (reading || caught || result != null) Scan.NOTHING else app.read(page).also { if (it == Scan.TAKE || it == Scan.TAKE_KEPT) caught = true }
+                        if (reading || caught || result != null) Scan.NOTHING else now.read(page).also { if (it == Scan.TAKE || it == Scan.TAKE_KEPT) caught = true }
                     },
                     onPhoto = onPhoto,
                 )
@@ -98,7 +105,7 @@ fun CameraScreen(app: App, platform: Platform) {
         }
         val preview = @Composable { size: Modifier ->
             Box(size) {
-                camera()
+                if (opened) camera()
                 val got = app.sight == Sight.GOT_IT
                 Box(
                     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = if (low) 72.dp else 26.dp, vertical = if (low) 14.dp else 66.dp)
@@ -127,14 +134,14 @@ fun CameraScreen(app: App, platform: Platform) {
         }
         val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }
         val writeByHand = @Composable { LabelledIcon(Icon.PENCIL, stringResource(Res.string.by_hand)) { app.byHand() } }
-        if (low) Row(Modifier.fillMaxSize().background(Color(0xFF111111))) {
+        if (low) Row(Modifier.fillMaxSize().background(DarkRoom)) {
             preview(Modifier.weight(1f).fillMaxHeight())
             Column(
                 Modifier.fillMaxHeight().background(colors.paper).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(horizontal = 14.dp, vertical = 18.dp),
                 Arrangement.SpaceEvenly, Alignment.CenterHorizontally,
             ) { pickFromGallery(); writeByHand() }
         }
-        else Column(Modifier.fillMaxSize().background(Color(0xFF111111))) {
+        else Column(Modifier.fillMaxSize().background(DarkRoom)) {
             preview(Modifier.weight(1f).fillMaxWidth())
             Box(Modifier.fillMaxWidth().background(colors.paper), Alignment.Center) {
                 Row(

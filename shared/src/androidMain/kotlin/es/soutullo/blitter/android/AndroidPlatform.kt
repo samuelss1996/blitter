@@ -14,7 +14,8 @@ import android.provider.Settings.Global
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.Log
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Settings
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.model.Money
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -150,7 +152,16 @@ class AndroidPlatform(private val context: Context, override val version: String
     // Compose
 
     @Composable override fun Ad(modifier: Modifier) = AdBox(adUnit, modifier)
-    @Composable override fun OnBack(enabled: Boolean, action: () -> Unit) = BackHandler(enabled, action)
+    /** Only Android 14 and later say how the gesture goes. */
+    @Composable override fun OnBack(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, action: () -> Unit) = PredictiveBackHandler(enabled) { moves ->
+        try {
+            moves.collect { onMove(it.progress, it.swipeEdge == BackEventCompat.EDGE_RIGHT) }
+        } catch (e: CancellationException) {
+            onCancel()
+            throw e
+        }
+        action()
+    }
     var whiteStatusBar by mutableStateOf(false)
         private set
     @Composable override fun WhiteStatusBar() = DisposableEffect(Unit) { whiteStatusBar = true; onDispose { whiteStatusBar = false } }

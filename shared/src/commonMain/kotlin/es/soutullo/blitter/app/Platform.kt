@@ -40,8 +40,11 @@ interface Platform {
     /** The space for the ad, 300 × 250. Empty if there is nothing to show. */
     @Composable fun Ad(modifier: Modifier)
 
-    /** Handles the system back gesture. */
-    @Composable fun OnBack(enabled: Boolean, action: () -> Unit)
+    /**
+     * Going back with the button or the gesture of the system. While the finger moves, [onMove] gets how far it is, from
+     * 0 to 1, and whether it came from the right edge. In the end, either [action] or [onCancel].
+     */
+    @Composable fun OnBack(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, action: () -> Unit)
 
     /** While it is on the screen, the clock and the rest of the status bar are white. */
     @Composable fun WhiteStatusBar()
@@ -68,7 +71,7 @@ interface CameraDevice {
      */
     @Composable fun Preview(modifier: Modifier, torch: Boolean, shots: Int, onRead: (Page?) -> Scan, onPhoto: (Photo?) -> Unit)
 
-    @Composable fun permission(): Permission
+    @Composable fun permission(ask: Boolean): Permission
 
     /** Returns what opens the gallery. */
     @Composable fun gallery(onPhoto: (Photo?) -> Unit, onStart: () -> Unit): () -> Unit
