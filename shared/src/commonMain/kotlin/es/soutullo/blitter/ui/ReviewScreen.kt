@@ -96,6 +96,9 @@ fun ReviewScreen(app: App, platform: Platform) {
     val onFocus = { id: Int -> { on: Boolean -> if (on) current = id else if (current == id) current = null } }
     val keyboard = keyboardOpen()
     val writing = bill.source == Source.HAND
+    // Nothing is missing when it adds up to the receipt. What was there when starting to write does not go away until finishing.
+    val missing = remember(current == null) { !bill.balanced }
+    val canAdd = !bill.balanced || current != null && missing
 
     Page(
         header = {
@@ -157,7 +160,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            if (canAdd) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Link(stringResource(Res.string.add_discount), Modifier.weight(1f, fill = false), 14.5f) { app.addCharge(true) }
                 Spacer(Modifier.weight(0.1f))
                 Link(stringResource(Res.string.add_service), Modifier.weight(1.4f, fill = false), 14.5f, align = Alignment.CenterEnd) { app.addCharge(false) }
