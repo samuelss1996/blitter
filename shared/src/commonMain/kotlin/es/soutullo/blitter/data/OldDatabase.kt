@@ -3,6 +3,7 @@ package es.soutullo.blitter.data
 import androidx.sqlite.SQLiteConnection
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.Charge
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.Line
 import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.Person
@@ -33,8 +34,8 @@ class OldDatabase(private val db: SQLiteConnection, private val money: Money, pr
             }
             val (products, negative) = all.partition { it.amount >= 0 }
             val tax = minor(b[2])
-            val charges = negative.map { Charge(it.id, it.name, it.amount, discount = true) } +
-                if (tax != 0L) listOf(Charge(next++, taxName, tax)) else emptyList()
+            val charges = negative.map { Charge(it.id, it.name, it.amount, kind = ChargeKind.DISCOUNT) } +
+                if (tax != 0L) listOf(Charge(next++, taxName, tax, kind = ChargeKind.TAX)) else emptyList()
             val tip = b[3].toDouble().coerceAtLeast(0.0)
             Bill(
                 id = b[0].toLong(), name = b[1], date = b[4].toLong(), currency = money.code,

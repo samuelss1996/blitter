@@ -1,6 +1,6 @@
 package es.soutullo.blitter
 
-import es.soutullo.blitter.receipt.ChargeKind
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.receipt.Page
 import es.soutullo.blitter.receipt.Receipt
 import es.soutullo.blitter.receipt.ReceiptParser
@@ -43,6 +43,13 @@ class ReceiptTest {
     fun taxServiceAndSubtotal() {
         val r = read("Burger | 12.50", "Tea | $3.25", "Subtotal | 15.75", "Service 10% | 1.58", "Tax | 1.30", "TOTAL | $18.63")
         assertEquals(listOf(ChargeKind.SERVICE to 158L, ChargeKind.TAX to 130L), r.charges.map { it.kind to it.item.amount })
+        assertTrue(r.balanced)
+    }
+
+    @Test
+    fun printedTipIsService() {
+        val r = read("Tacos | 100.00", "IVA | 16.00", "Propina 10% | 10.00", "Total | 126.00")
+        assertEquals(listOf(ChargeKind.TAX, ChargeKind.SERVICE), r.charges.map { it.kind })
         assertTrue(r.balanced)
     }
 

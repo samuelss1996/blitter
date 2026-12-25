@@ -1,5 +1,7 @@
 package es.soutullo.blitter.receipt
 
+import es.soutullo.blitter.model.ChargeKind
+
 /** One word read in a photo. Coordinates are fractions of the width and the height. */
 data class Word(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val confidence: Float = 1f)
 
@@ -14,8 +16,6 @@ data class ReadItem(
     val nameDoubt: Boolean = false,
     val amountDoubt: Boolean = false,
 )
-
-enum class ChargeKind { TAX, SERVICE, DISCOUNT }
 
 data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
 

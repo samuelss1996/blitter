@@ -2,6 +2,7 @@ package es.soutullo.blitter.app
 
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.receipt.Receipt
 
 sealed interface Screen {
@@ -94,4 +95,6 @@ data class State(
 data class Words(
     val me: String, val person: String, val product: String, val discount: String, val service: String, val tax: String,
     val billFrom: String, val copyOf: String, val percent: String,
-)
+) {
+    fun of(kind: ChargeKind) = when (kind) { ChargeKind.TAX -> tax; ChargeKind.SERVICE -> service; ChargeKind.DISCOUNT -> discount }
+}

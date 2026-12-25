@@ -7,6 +7,7 @@ import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Area
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.Charge
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.Line
 import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.Person
@@ -166,7 +167,7 @@ class App(
             b.copy(
                 name = read.name ?: b.name,
                 lines = read.items.map { Line(next++, it.name, it.amount, nameDoubt = it.nameDoubt, amountDoubt = it.amountDoubt, area = area(it)) },
-                charges = read.charges.map { (kind, i) -> Charge(next++, i.name, i.amount, discount = i.amount < 0, area = area(i)) },
+                charges = read.charges.map { (kind, i) -> Charge(next++, i.name, i.amount, kind = kind, area = area(i)) },
                 readTotal = read.total, photos = photos, nextId = next,
             )
         }
@@ -216,10 +217,10 @@ class App(
         set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.LineGone(line.name.ifBlank { words.product })))
     }
 
-    fun addCharge(discount: Boolean) {
+    fun addCharge(kind: ChargeKind) {
         val tidy = tidied(state)
         val b = checkNotNull(tidy.bill)
-        val new = Charge(b.nextId, if (discount) words.discount else words.service, discount = discount, nameByHand = true, amountByHand = true)
+        val new = Charge(b.nextId, words.of(kind), kind = kind, nameByHand = true, amountByHand = true)
         // Not listed until it has an amount.
         set(tidy.copy(bill = b.copy(charges = b.charges + new, nextId = b.nextId + 1), focus = Focus.Amount(new.id), undo = null))
     }
@@ -229,7 +230,7 @@ class App(
     fun amountCharge(id: Int, text: String) = edit { b ->
         b.editCharge(id) { c ->
             if (c.percent != null) named(c.copy(percent = parsePercent(text), amountByHand = true))
-            else money.parse(text).let { c.copy(amount = if (c.discount) -kotlin.math.abs(it) else it, amountByHand = true) }
+            else money.parse(text).let { c.copy(amount = if (c.isDiscount) -kotlin.math.abs(it) else it, amountByHand = true) }
         }.recalculated()
     }
 
@@ -246,7 +247,7 @@ class App(
 
     fun deleteCharge(id: Int) {
         val charge = bill.charges.firstOrNull { it.id == id } ?: return
-        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(charge.name.ifBlank { words.service })))
+        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(charge.name.ifBlank { words.of(charge.kind) })))
     }
 
     fun readTotal(text: String) = edit { it.copy(readTotal = money.parse(text)) }
@@ -259,8 +260,8 @@ class App(
             name = b.name.trim().ifEmpty { nameFor(b.date) },
             lines = products.map { if (it.name.isBlank()) it.copy(name = words.product) else if (it.name != it.name.trim()) it.copy(name = it.name.trim()) else it },
             charges = b.charges.filter { it.amount != 0L || (it.percent ?: 0) > 0 }.map {
-                if (it.name.isBlank()) it.copy(name = if (it.amount < 0) words.discount else words.service) else it
-            } + discounts.map { Charge(it.id, it.name.ifBlank { words.discount }, it.amount, discount = true, nameByHand = it.nameByHand, amountByHand = it.amountByHand, area = it.area) },
+                if (it.name.isBlank()) it.copy(name = words.of(it.kind)) else it
+            } + discounts.map { Charge(it.id, it.name.ifBlank { words.discount }, it.amount, kind = ChargeKind.DISCOUNT, nameByHand = it.nameByHand, amountByHand = it.amountByHand, area = it.area) },
         ).recalculated()
         return if (tidy == b) from else from.with(tidy)
     }
@@ -281,7 +282,7 @@ class App(
         val b = checkNotNull(tidy.bill)
         if (b.lines.isEmpty()) return set(tidy)
         if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.at(Screen.Summary))
-        val tip = if (hasService(b)) Tip() else Tip(state.settings.defaultTip)
+        val tip = if (b.hasService) Tip() else Tip(state.settings.defaultTip)
         set(tidy.with(b.copy(step = Step.NAMES, tip = tip)).at(Screen.Names))
     }
 
@@ -535,7 +536,6 @@ class App(
     private fun tipTotal(total: Long) = edit { it.copy(tip = Tip(fixed = Split(it).tipFor(total))) }
     fun tipRoundUp() = tipTotal(money.roundedUp(Split(bill).total))
 
-    fun hasService(b: Bill) = b.charges.any { it.amount > 0 && SERVICE.containsMatchIn(it.name.lowercase()) }
 
     // Settings
 
@@ -605,7 +605,6 @@ class App(
 
     companion object {
         const val AD_SECONDS = 5
-        private val SERVICE = Regex("servi[czç]|gratuity|propina|gorjeta|coperto|cubierto|couvert|\\btip\\b")
     }
 }
 
