@@ -132,7 +132,7 @@ private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, mod
     val chosen = choosing != null && bill.id in choosing
     val money = remember(bill.currency) { platform.money(bill.currency) }
     val split = remember(bill) { Split(bill) }
-    val missing = missing(app, bill, split, money::text)
+    val missing = missing(bill, split, money::text)
     Column(
         modifier.then(if (chosen) Modifier.circled(colors.pen, place) else Modifier).paper(tilts[place % tilts.size])
             .combinedClickable(
@@ -160,20 +160,20 @@ private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, mod
 
 /** What an unfinished bill needs, or null if it is finished. */
 @Composable
-private fun missing(app: App, bill: Bill, split: Split, text: (Long) -> String): String? {
+private fun missing(bill: Bill, split: Split, text: (Long) -> String): String? {
     when (bill.step) {
         Step.REVIEW -> return stringResource(Res.string.missing_check)
         Step.NAMES -> return stringResource(Res.string.missing_names)
         Step.DONE, Step.REST -> return if (split.pending > 0) stringResource(Res.string.missing_amount, text(split.pending)) else if (bill.step == Step.DONE) null else stringResource(Res.string.missing_check)
         Step.PICK -> {}
     }
-    val left = bill.people.drop(bill.turn).map { it.name }
+    val left = bill.people.drop(bill.turn)
     val first = left.firstOrNull() ?: return stringResource(Res.string.missing_names)
     val more = left.size - 1
     return when {
-        app.isMe(first) && more == 0 -> stringResource(Res.string.missing_you)
-        app.isMe(first) -> stringResource(Res.string.missing_you_more, more)
-        else -> stringResource(Res.string.missing_one, if (more == 0) first else stringResource(Res.string.join_more, first, more))
+        first.isMe && more == 0 -> stringResource(Res.string.missing_you)
+        first.isMe -> stringResource(Res.string.missing_you_more, more)
+        else -> stringResource(Res.string.missing_one, if (more == 0) first.name else stringResource(Res.string.join_more, first.name, more))
     }
 }
 

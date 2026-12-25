@@ -47,6 +47,41 @@ class ReceiptTest {
     }
 
     @Test
+    fun totalOfTheTaxesBeforeTheTotal() {
+        val r = read("Pan | 10,00", "Vino | 12,00", "Total IVA | 2,00", "TOTAL | 22,00", "Efectivo | 50,00", "Total entregado | 50,00")
+        assertEquals(2_200L, r.total)
+        assertTrue(r.balanced)
+        // Also when the sum is not right.
+        val wrong = read("Pan | 10,00", "Vino | 19,00", "Total IVA | 2,00", "TOTAL | 22,00", "Total entregado | 50,00")
+        assertEquals(2_200L to 2, wrong.total to wrong.items.size)
+        assertEquals(2_200L, read("Pan | 10,00", "Vino | 19,00", "Total IVA incluido | 22,00").total)
+    }
+
+    @Test
+    fun offersCanBeProductsOrDiscounts() {
+        val product = read("Promo burger | 9,90", "Agua | 2,00", "Total | 11,90")
+        assertEquals(2, product.items.size)
+        assertTrue(product.balanced && product.charges.isEmpty())
+        val discount = read("Burger | 9,90", "Agua | 2,00", "Promo | 2,00", "Total | 9,90")
+        assertEquals(ChargeKind.DISCOUNT to -200L, discount.charges.single().let { it.kind to it.item.amount })
+        assertTrue(discount.balanced)
+    }
+
+    @Test
+    fun longReceiptWithTaxesIncluded() {
+        val start = read("Pan | 10,00", "Vino | 12,00")
+        val same = read("Pan | 10,00", "Vino | 12,00")
+        val end = read("Vino | 12,00", "Queso | 8,00", "IVA | 3,00", "Total | 30,00")
+        val all = start.plus(same, 1).plus(end, 2)
+        assertTrue(all.balanced && all.charges.isEmpty())
+        // Each product keeps the number of its photo, even if one of them did not add anything.
+        assertEquals(listOf(0, 0, 2), all.items.map { it.photo })
+    }
+
+    @Test
+    fun threeDecimals() = assertEquals(listOf(12_500L, 1_250), read("Mechoui | 12,500", "Thé | 1,250", "Total | 13,750", digits = 3).items.map { it.amount })
+
+    @Test
     fun printedTipIsService() {
         val r = read("Tacos | 100.00", "IVA | 16.00", "Propina 10% | 10.00", "Total | 126.00")
         assertEquals(listOf(ChargeKind.TAX, ChargeKind.SERVICE), r.charges.map { it.kind })
@@ -108,11 +143,11 @@ class ReceiptTest {
     fun twoPhotos() {
         val top = read("Uno | 1,00", "Dos | 2,00", "Tres | 3,00")
         val bottom = read("D0s | 2,00", "Tres | 3,00", "Cuatro | 4,00", "Total | 10,00")
-        val all = top.plus(bottom)
+        val all = top.plus(bottom, 1)
         assertEquals(listOf("Uno", "Dos", "Tres", "Cuatro"), all.items.map { it.name })
         assertEquals(listOf(0, 0, 0, 1), all.items.map { it.photo })
         assertTrue(all.balanced)
         // Without anything in common, all of it is kept.
-        assertEquals(5, top.plus(read("Dos | 2,00", "Seis | 6,00", "Total | 14,00")).items.size)
+        assertEquals(5, top.plus(read("Dos | 2,00", "Seis | 6,00", "Total | 14,00"), 1).items.size)
     }
 }

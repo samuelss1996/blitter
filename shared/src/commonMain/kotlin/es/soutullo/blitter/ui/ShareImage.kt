@@ -24,9 +24,12 @@ import es.soutullo.blitter.model.Own
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.res.*
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.sqrt
 
 private const val WIDTH = 360f
 private const val MARGIN = 22f
+private const val SCALE = 3f
+private const val MAX_PIXELS = 12_000_000f
 
 /** Returns what shares the bill, or only the part of one person. */
 @Composable
@@ -44,11 +47,7 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
             add(Row.Dashes)
             for (p in bill.people) if (person == null || p.id == person) {
                 add(Row.Person(p.name, app.money.text(split.pays[p.id] ?: 0)))
-                for (own in split.own(p.id)) add(Row.Own(sharesText(own), when (own) {
-                    is Own.Product -> own.line.product
-                    is Own.Extra -> own.charge.name
-                    is Own.TipPart -> tip
-                }, app.money.text(own.amount)))
+                for (own in split.own(p.id)) add(Row.Own(sharesText(own), app.nameOf(own, tip), app.money.text(own.amount)))
             }
             if (person == null) { add(Row.Dashes); add(Row.Total(total, app.money.text(split.total))) }
             add(Row.Space(8f)); add(Row.Center("Blitter", 12f, false, Light.faded))
@@ -69,40 +68,51 @@ private sealed interface Row {
 
 /** Always black on white, whatever the theme. */
 private fun draw(rows: List<Row>, measurer: TextMeasurer, letters: Letters): ImageBitmap {
-    val density = Density(3f, 1f)
-    val width = WIDTH * 3
-    val margin = MARGIN * 3
-    val inner = width - margin * 2
+    val normal = Drawer(rows, measurer, letters, SCALE)
+    // Many people with many products would not fit in the memory of some phones.
+    val scale = SCALE * sqrt(MAX_PIXELS / (normal.width * normal.height)).coerceAtMost(1f)
+    return (if (scale == SCALE) normal else Drawer(rows, measurer, letters, scale)).image()
+}
 
-    fun text(text: String, style: TextStyle, max: Float, lines: Int = 3): TextLayoutResult =
+/** Places the rows one under another. Sizes are for a width of [WIDTH] and [scale] makes them bigger. */
+private class Drawer(private val rows: List<Row>, private val measurer: TextMeasurer, private val letters: Letters, private val scale: Float) {
+    private val density = Density(scale, 1f)
+    private val margin = MARGIN * scale
+    val width = WIDTH * scale
+    private val inner = width - margin * 2
+    private val small = letters.printed(12.5f, Light.ink)
+    /** Room for the longest "1/12", so that the products are in a column. */
+    private val sharesWidth = rows.filterIsInstance<Row.Own>().maxOfOrNull { text(it.shares, small, inner).size.width + 7 * scale }?.coerceAtLeast(30 * scale) ?: 0f
+    val height = run(null)
+
+    fun image() = ImageBitmap(width.toInt(), height.toInt()).also { image ->
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(image), Size(width, height)) { drawRect(Color.White); run(this) }
+    }
+
+    private fun text(text: String, style: TextStyle, max: Float, lines: Int = 3): TextLayoutResult =
         measurer.measure(text, style, TextOverflow.Ellipsis, maxLines = lines, constraints = Constraints(maxWidth = max.toInt().coerceAtLeast(1)), density = density, layoutDirection = LayoutDirection.Ltr)
 
-    fun run(scope: DrawScope?): Float {
-        var y = 26f * 3
+    /** Returns the height. Without a [scope] it only measures. */
+    private fun run(scope: DrawScope?): Float {
+        var y = 26 * scale
         fun put(t: TextLayoutResult, x: Float, top: Float) { scope?.drawText(t, topLeft = Offset(x, top)) }
         fun pair(name: String, nameStyle: TextStyle, amount: String, amountStyle: TextStyle, left: Float = 0f) {
             val a = text(amount, amountStyle, inner, 1)
-            val n = text(name, nameStyle, inner - a.size.width - left - 24)
+            val n = text(name, nameStyle, inner - a.size.width - left - 8 * scale)
             put(n, margin + left, y); put(a, width - margin - a.size.width, y + (n.firstBaseline - a.firstBaseline))
             y += maxOf(n.size.height, a.size.height)
         }
         for (row in rows) when (row) {
-            is Row.Center -> text(row.text, letters.printed(row.size, row.color, row.bold).copy(textAlign = TextAlign.Center), inner).let { put(it, (width - it.size.width) / 2, y); y += it.size.height + 6 }
-            is Row.Person -> { y += 18; pair(row.name, letters.written(28f, Light.pen), row.amount, letters.printed(17f, Light.ink, true)); y += 6 }
+            is Row.Center -> text(row.text, letters.printed(row.size, row.color, row.bold).copy(textAlign = TextAlign.Center), inner).let { put(it, (width - it.size.width) / 2, y); y += it.size.height + 2 * scale }
+            is Row.Person -> { y += 6 * scale; pair(row.name, letters.written(28f, Light.pen), row.amount, letters.printed(17f, Light.ink, true)); y += 2 * scale }
             is Row.Own -> {
-                val style = letters.printed(12.5f, Light.ink)
-                put(text(row.shares, letters.printed(12.5f, Light.faded), inner), margin, y)
-                pair(row.name, style, row.amount, style, 30f * 3); y += 4
+                put(text(row.shares, small.copy(color = Light.faded), inner), margin, y)
+                pair(row.name, small, row.amount, small, sharesWidth); y += 1.3f * scale
             }
-            is Row.Total -> { y += 21; pair(row.name, letters.printed(18f, Light.ink, true), row.amount, letters.printed(25f, Light.ink, true)) }
-            is Row.Space -> y += row.height * 3
-            Row.Dashes -> { y += 27; scope?.dashes(Light.ink, y, 4.5f, margin, width - margin); y += 27 }
+            is Row.Total -> { y += 7 * scale; pair(row.name, letters.printed(18f, Light.ink, true), row.amount, letters.printed(25f, Light.ink, true)) }
+            is Row.Space -> y += row.height * scale
+            Row.Dashes -> { y += 9 * scale; scope?.dashes(Light.ink, y, 1.5f * scale, margin, width - margin); y += 9 * scale }
         }
-        return y + 22f * 3
+        return y + 22 * scale
     }
-
-    val height = run(null)
-    val image = ImageBitmap(width.toInt(), height.toInt())
-    CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(image), Size(width, height)) { drawRect(Color.White); run(this) }
-    return image
 }

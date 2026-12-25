@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Message
+import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
@@ -145,14 +146,11 @@ fun IconButton(icon: Icon, label: String, modifier: Modifier = Modifier, color: 
     Box(modifier.size(48.dp).tap(label, action = action).semantics { contentDescription = label }, Alignment.Center) { Drawing(icon, size = size, color = color) }
 
 @Composable
-fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Icon? = null, action: () -> Unit) = Row(
+fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) = Box(
     modifier.fillMaxWidth().tap(enabled = enabled, action = action).background(if (enabled) colors.button else colors.buttonOff, Soft)
         .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-    Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-) {
-    if (icon != null) Drawing(icon, color = Color.White)
-    Say(text, size = 17f, color = if (enabled) Color.White else colors.buttonOffText, weight = FontWeight.SemiBold, align = TextAlign.Center)
-}
+    Alignment.Center,
+) { Say(text, size = 17f, color = if (enabled) Color.White else colors.buttonOffText, weight = FontWeight.SemiBold, align = TextAlign.Center) }
 
 @Composable
 fun BorderButton(text: String, modifier: Modifier = Modifier, action: () -> Unit) = Box(
@@ -202,7 +200,7 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Say(textOf(app, message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
+        Say(textOf(message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
         Box(Modifier.tap { app.undo() }.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
             Say(stringResource(Res.string.undo), size = 15f, color = if (colors.dark) colors.pen else Color(0xFFAFC4FF), weight = FontWeight.Bold)
         }
@@ -210,10 +208,10 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun textOf(app: App, m: Message): String = when (m) {
+private fun textOf(m: Message): String = when (m) {
     is Message.LineGone -> stringResource(Res.string.line_gone, m.name)
-    is Message.PersonGone -> if (app.isMe(m.name)) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, m.name)
-    is Message.Copied -> if (app.isMe(m.from)) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, m.from)
+    is Message.PersonGone -> if (m.person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, m.person.name)
+    is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, m.from.name)
     Message.CopyRemoved -> stringResource(Res.string.copy_removed)
     Message.AllMarked -> stringResource(Res.string.all_marked)
     Message.AllUnmarked -> stringResource(Res.string.all_unmarked)
@@ -222,11 +220,9 @@ private fun textOf(app: App, m: Message): String = when (m) {
     is Message.RecentGone -> stringResource(Res.string.recent_gone, m.name)
 }
 
-fun App.isMe(name: String) = name.trim().equals(words.me, ignoreCase = true)
-
 /** "you" for oneself, or the name. */
 @Composable
-fun App.called(name: String) = if (isMe(name)) stringResource(Res.string.you) else name
+fun called(person: Person) = if (person.isMe) stringResource(Res.string.you) else person.name
 
 /** "Ana, Brais and 2 more". */
 @Composable

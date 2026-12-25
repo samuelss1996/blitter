@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -145,7 +147,7 @@ fun ReviewScreen(app: App, platform: Platform) {
             if (bill.charges.isNotEmpty()) Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(2.dp).dashedLine(colors.dash))
             for (charge in bill.charges) key(charge.id) {
                 EntryRow(
-                    app, charge.id, charge.name, if (charge.amount == 0L) "" else money.text(charge.amount),
+                    app, charge.id, if (current == charge.id) charge.name else app.label(charge), if (charge.amount == 0L) "" else money.text(charge.amount),
                     editing = {
                         if (charge.percent != null) charge.percent.takeIf { it > 0 }?.let { percentText(it, money.decimal) }.orEmpty()
                         else charge.amount.takeIf { it != 0L }?.let { money.plain(kotlin.math.abs(it)) }.orEmpty()
@@ -193,8 +195,11 @@ private fun EntryRow(
     val written = letters.written(24f, colors.pen)
     val measurer = rememberTextMeasurer()
     val wanted = app.state.focus
+    // The field scrolls into view on its own, but what appears under it does not.
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(current) { if (current) { delay(350); view.bringIntoView() } }
     Column(
-        Modifier.fillMaxWidth().then(
+        Modifier.fillMaxWidth().bringIntoViewRequester(view).then(
             if (current) Modifier.padding(vertical = 3.dp).background(colors.editing, Soft).border(1.5.dp, colors.pen, Soft).padding(horizontal = 6.dp) else Modifier.padding(horizontal = 6.dp),
         ),
     ) {

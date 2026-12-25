@@ -33,12 +33,12 @@ class StoreTest {
 
     @Test
     fun oldBills() {
-        val bills = OldDatabase(old(), euro, "Impuestos").bills().associateBy { it.id }
+        val bills = OldDatabase(old(), euro, "Impuestos", "ana").bills().associateBy { it.id }
         val dinner = bills.getValue(1)
         assertEquals("Cena", dinner.name)
         assertEquals(Step.DONE, dinner.step)
         assertEquals(listOf(1_250L, 1_075, 325, 750), dinner.lines.map { it.amount })
-        assertEquals(listOf("Ana", "Brais"), dinner.people.map { it.name })
+        assertEquals(listOf("Ana" to true, "Brais" to false), dinner.people.map { it.name to it.isMe })
         val split = Split(dinner)
         // (34.00 + 2.81) * 1.10, like in version 2.
         assertEquals(4_049, split.total)
@@ -50,7 +50,7 @@ class StoreTest {
         assertEquals(listOf(10L, 20), bills.getValue(2).lines.map { it.amount })
         assertEquals(20, Split(bills.getValue(2)).pending)
         assertEquals(Step.REVIEW, bills.getValue(3).step)
-        assertEquals(Tip(1_500), bills.getValue(4).tip)
+        assertEquals(Tip(1_500, chosen = true), bills.getValue(4).tip)
         assertEquals(1_782_000_000_000, bills.getValue(4).date)
         // The number of the next line or person is free.
         assertTrue(bills.values.all { b -> (b.lines.map { it.id } + b.people.map { it.id } + b.charges.map { it.id }).let { ids -> ids.distinct() == ids && ids.all { it < b.nextId } } })
@@ -58,8 +58,8 @@ class StoreTest {
 
     @Test
     fun oldRecents() {
-        assertEquals(Recents(listOf("Ana", "Brais"), listOf("Brais", "Ana")), OldDatabase(old(), euro, "").recents())
-        assertEquals(listOf("Carme", "Brais", "Ana"), OldDatabase(old(visible = false), euro, "").recents().all)
+        assertEquals(Recents(listOf("Ana", "Brais"), listOf("Brais", "Ana")), OldDatabase(old(), euro, "", "ana").recents())
+        assertEquals(listOf("Carme", "Brais", "Ana"), OldDatabase(old(visible = false), euro, "", "ana").recents().all)
     }
 
     @Test
@@ -67,7 +67,7 @@ class StoreTest {
         val db = db()
         val store = Store(db)
         assertFalse(store.imported)
-        val bills = OldDatabase(old(), euro, "Tax").bills()
+        val bills = OldDatabase(old(), euro, "Tax", "ana").bills()
         store.import(bills, Recents(all = listOf("Ana")))
         assertTrue(store.imported)
         assertEquals(bills.sortedByDescending { it.date }, Store(db).bills())
@@ -82,7 +82,7 @@ class StoreTest {
     fun oneDamagedBillDoesNotHideTheOthers() {
         val db = db()
         val store = Store(db)
-        store.import(OldDatabase(old(), euro, "Tax").bills(), Recents())
+        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents())
         db.execSQL("UPDATE bill SET content = '{' WHERE id = 1")
         assertEquals(3, store.bills().size)
     }

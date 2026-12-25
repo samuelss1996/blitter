@@ -46,16 +46,13 @@ import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.Own
+import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.model.Source
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-
-/** "12,5 %", as written in each language. */
-@Composable
-fun App.percent(hundredths: Int) = stringResource(Res.string.percent, percentText(hundredths, money.decimal))
 
 /** "Tip 10%", or only "Tip" if it is a fixed amount. */
 @Composable
@@ -106,12 +103,12 @@ fun SummaryScreen(app: App, platform: Platform) {
             bill.people.forEachIndexed { i, person ->
                 key(person.id) {
                     if (i > 0) Cut()
-                    PersonPart(app, bill, split, person.id, person.name) { share(person.id) }
+                    PersonPart(app, split, person, app.tipName(bill)) { share(person.id) }
                 }
             }
             Column(Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(horizontal = 8.dp, vertical = 8.dp)) {
                 Total(stringResource(Res.string.subtotal), money.text(split.subtotal))
-                for ((charge, amount) in split.charges) Total(charge.name, money.text(amount))
+                for ((charge, amount) in split.charges) Total(app.label(charge), money.text(amount))
                 Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     val any = split.tip > 0
                     Printed(if (any) app.tipName(bill) else stringResource(Res.string.tip), Modifier.weight(1f))
@@ -146,11 +143,12 @@ private fun Cut() = Box(Modifier.fillMaxWidth().height(2.dp).dashedLine(colors.d
 }
 
 @Composable
-private fun PersonPart(app: App, bill: Bill, split: Split, id: Int, name: String, share: () -> Unit) {
+private fun PersonPart(app: App, split: Split, person: Person, tip: String, share: () -> Unit) {
+    val id = person.id
     val open = app.state.expanded == id
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().tap { app.expand(id) }.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-            Written(name, Modifier.weight(1f).padding(end = 10.dp), 33f)
+            Written(person.name, Modifier.weight(1f).padding(end = 10.dp), 33f)
             Printed(app.money.text(split.pays[id] ?: 0), size = 21f, bold = true, lines = 1)
             Drawing(if (open) Icon.UP else Icon.DOWN, Modifier.padding(start = 2.dp), 22.dp, colors.pen, width = 2.dp)
         }
@@ -159,12 +157,12 @@ private fun PersonPart(app: App, bill: Bill, split: Split, id: Int, name: String
             if (own.isEmpty()) Printed(stringResource(Res.string.nothing), Modifier.padding(start = 38.dp), 13.5f)
             for (row in own) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), Arrangement.spacedBy(8.dp)) {
                 Printed(sharesText(row), Modifier.widthIn(min = 30.dp), 13.5f, colors.faded)
-                Printed(ownName(app, bill, row), Modifier.weight(1f), 13.5f)
+                Printed(app.nameOf(row, tip), Modifier.weight(1f), 13.5f)
                 Printed(app.money.text(row.amount), size = 13.5f)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 Link(stringResource(Res.string.correct)) { app.correct(id) }
-                Link(stringResource(if (app.isMe(name)) Res.string.share_own_you else Res.string.share_own), action = share)
+                Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
             }
         }
     }
@@ -172,11 +170,10 @@ private fun PersonPart(app: App, bill: Bill, split: Split, id: Int, name: String
 
 fun sharesText(row: Own) = if (row is Own.Product && row.shares < row.of) "${row.shares}/${row.of}" else ""
 
-@Composable
-fun ownName(app: App, bill: Bill, row: Own) = when (row) {
+fun App.nameOf(row: Own, tip: String) = when (row) {
     is Own.Product -> row.line.product
-    is Own.Extra -> row.charge.name
-    is Own.TipPart -> app.tipName(bill)
+    is Own.Extra -> label(row.charge)
+    is Own.TipPart -> tip
 }
 
 @Composable

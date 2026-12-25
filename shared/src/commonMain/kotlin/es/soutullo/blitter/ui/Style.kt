@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.Theme
@@ -107,10 +106,10 @@ fun Letters.plain(size: Float, color: Color, weight: FontWeight = FontWeight.Nor
 @Composable
 fun Printed(
     text: String, modifier: Modifier = Modifier, size: Float = 15f, color: Color = colors.ink, bold: Boolean = false,
-    align: TextAlign = TextAlign.Unspecified, lines: Int = Int.MAX_VALUE, spacing: TextUnit = TextUnit.Unspecified,
+    align: TextAlign = TextAlign.Unspecified, lines: Int = Int.MAX_VALUE,
 ) = BasicText(
     text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis,
-    style = LocalLetters.current.printed(size, color, bold).let { s -> s.copy(textAlign = align, letterSpacing = if (spacing == TextUnit.Unspecified) s.letterSpacing else spacing) },
+    style = LocalLetters.current.printed(size, color, bold).copy(textAlign = align),
 )
 
 /** Written by hand. */

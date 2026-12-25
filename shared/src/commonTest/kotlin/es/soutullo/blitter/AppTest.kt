@@ -2,6 +2,7 @@ package es.soutullo.blitter
 
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Focus
+import es.soutullo.blitter.app.Message
 import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Photo
 import es.soutullo.blitter.app.Screen
@@ -10,6 +11,7 @@ import es.soutullo.blitter.app.Words
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
+import es.soutullo.blitter.model.PersonKind
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.Step
 import kotlin.random.Random
@@ -25,12 +27,13 @@ class AppTest {
     private var recents = Recents(listOf("Yo", "Brais"), listOf("Yo", "Brais", "Carme", "Elena"))
     private var noAds = true
     private var time = 1_000L
+    private var erased = false
 
     private fun app() = App({ time++ }, { euro }, { euro }, { "24/12/2026" }, { noAds }, { bills, gone, names ->
         bills.forEach { saved[it.id] = it }
         saved.keys -= gone.toSet()
         if (names != null) recents = names
-    }).apply {
+    }, erased = { erased = true }).apply {
         words = Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %")
         load(emptyList(), recents, state.settings)
     }
@@ -151,11 +154,14 @@ class AppTest {
         assertEquals(Screen.Camera(), state.screen)
         back()
         assertTrue(saved.isEmpty())
-        photo(); nameLine(bill.lines[0].id, "Polbo"); back()
+        photo(); back()
         photoTaken(Photo("b.jpg", page(*receipt)))
+        assertEquals("b.jpg", saved.values.single().photos.single())
+        // The camera takes photos on its own: what was corrected cannot be lost because of it.
+        nameLine(bill.lines[0].id, "Polbo"); back()
+        photoTaken(Photo("c.jpg", page(*receipt)))
         assertEquals("2 Pulpo", bill.lines[0].name)
-        assertEquals(1, saved.size)
-        nameLine(bill.lines[0].id, "Polbo"); back(); back()
+        back(); back()
         assertEquals("Polbo", saved.values.single().lines[0].name)
     }
 
@@ -191,7 +197,12 @@ class AppTest {
         amountCharge(id, "4")
         assertEquals(-400, bill.charges.single().amount)
         chargeAsPercent(id, true); amountCharge(id, "10")
-        assertEquals("Descuento 10 %" to -495L, bill.charges.single().let { it.name to it.amount })
+        assertEquals("Descuento 10 %" to -495L, bill.charges.single().let { label(it) to it.amount })
+        nameCharge(id, "Descuento 10 %")
+        assertEquals("Descuento", bill.charges.single().name)
+        nameCharge(id, "Club 5%")
+        assertEquals("Club 5% 10 %", label(bill.charges.single()))
+        nameCharge(id, "Descuento")
         amountLine(line("Pan"), "14,50")
         assertEquals(-595, bill.charges.single().amount)
         chargeAsPercent(id, false)
@@ -338,6 +349,57 @@ class AppTest {
         assertEquals(0, bill.tip.percent)
     }
 
+    /** Going back to correct something and forward again keeps the tip that was chosen. */
+    @Test
+    fun theChosenTipStays() = with(app()) {
+        finished(); tipPercent("15")
+        while (state.screen !is Screen.Review) back()
+        reviewDone()
+        assertEquals(1_500, bill.tip.percent)
+    }
+
+    /** "Yo" and "Persona 4" are what they are, also after changing the language of the phone. */
+    @Test
+    fun peopleInAnotherLanguage() = with(app()) {
+        photo(); reviewDone(); typePerson(bill.nextId, "yo"); addUnnamed()
+        words = words.copy(me = "Me", person = "Person %s")
+        startPicking()
+        assertEquals(listOf(PersonKind.ME, PersonKind.UNNAMED), bill.people.map { it.kind })
+        assertEquals(listOf("yo"), state.recents.last)
+        back(); typePerson(bill.people[1].id, "Ana"); startPicking()
+        assertEquals(listOf("yo", "Ana"), state.recents.last)
+    }
+
+    @Test
+    fun erasingANameLetterByLetter() = with(app()) {
+        picked()
+        while (state.screen != Screen.Names) back()
+        val ana = bill.people[0]
+        listOf("An", "A", "").forEach { typePerson(ana.id, it) }
+        tidyPeople()
+        assertEquals(Message.PersonGone(ana), state.undo?.message)
+        undo()
+        assertEquals(listOf("Ana", "Brais", "Carme"), people)
+    }
+
+    @Test
+    fun allOfWhatIsForEveryone() = with(app()) {
+        picking(); repeat(3) { pickDone() }; shareRest()
+        correct(bill.people[0].id)
+        assertTrue(hasAll(bill.people[0].id))
+        toggleAll()
+        assertFalse(bill.lines.any { has(it, bill.people[0].id) })
+        assertTrue(bill.lines.all { has(it, bill.people[1].id) })
+    }
+
+    @Test
+    fun emptyBillsAreNotKept() = with(app()) {
+        newBill(); byHand(); nameLine(bill.nextId, "Pan")
+        assertEquals(1, saved.size)
+        deleteLine(bill.lines[0].id); back(); back()
+        assertTrue(saved.isEmpty())
+    }
+
     @Test
     fun theAd() = with(app()) {
         noAds = false
@@ -376,7 +438,8 @@ class AppTest {
         assertTrue(saved.isEmpty())
         undo()
         eraseAll()
-        assertTrue(saved.isEmpty() && recents.all.isEmpty())
+        assertTrue(saved.isEmpty() && erased)
+        assertEquals(Recents(all = listOf("Yo")), recents)
     }
 
     /** Touches everything at random: it must not crash, and the amounts must always add up. */
@@ -398,6 +461,7 @@ class AppTest {
                     assertTrue(ids.all { it < b.nextId })
                 }
                 assertEquals(app.state.bills.associateBy { it.id }, saved.toMap(), "seed $seed")
+                if (app.state.screen == Screen.Home) assertTrue(app.state.bills.none { it.isEmpty }, "seed $seed")
             }
             saved.clear(); noAds = true
         }

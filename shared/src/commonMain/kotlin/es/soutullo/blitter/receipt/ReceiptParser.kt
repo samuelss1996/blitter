@@ -35,23 +35,33 @@ class ReceiptParser(private val digits: Int) {
         val whole = prices.count { it?.hasDecimals == false }
         val valid = prices.map { it?.takeIf { p -> p.hasDecimals || decimals <= whole } }
 
+        val title = title(lines, valid)
+        val items = valid.mapNotNull { it?.item }
+        val receipt = receipt(title, items, offersAreProducts = false)
+        // "Promo burger 9,90" is a product, but "Promo 9,90" may be what is taken off. The sum tells.
+        return if (receipt.balanced || items.none { it.amount > 0 && it.name.has(DISCOUNT) }) receipt else receipt(title, items, offersAreProducts = true).takeIf { it.balanced } ?: receipt
+    }
+
+    private fun receipt(title: String?, lines: List<ReadItem>, offersAreProducts: Boolean): Receipt {
         val items = mutableListOf<ReadItem>()
         val charges = mutableListOf<ReadCharge>()
-        var total: Long? = null
-        for (line in valid) {
-            if (line == null) continue
-            val item = line.item
-            if (item.name.has(TOTAL) && !item.name.has(SUBTOTAL)) { total = item.amount; break }
-            when {
-                item.amount == 0L || item.name.has(SUBTOTAL) -> {}
-                item.amount < 0 || item.name.has(DISCOUNT) ->
-                    charges += ReadCharge(ChargeKind.DISCOUNT, item.copy(amount = -abs(item.amount)))
-                item.name.has(SERVICE) -> charges += ReadCharge(ChargeKind.SERVICE, item)
-                item.name.has(TAX) -> charges += ReadCharge(ChargeKind.TAX, item)
-                else -> items += item
+        // "Total IVA" can come before the real one, so the first that is right wins.
+        val totals = mutableListOf<Pair<String, Receipt>>()
+        for (item in lines) when {
+            item.name.has(SUBTOTAL) -> {}
+            item.name.has(TOTAL) -> {
+                val receipt = Receipt(title, items.toList(), charges.toList(), item.amount).withoutIncludedTaxes()
+                if (receipt.balanced) return receipt
+                totals += item.name to receipt
             }
+            item.amount == 0L -> {}
+            item.amount < 0 || item.name.has(DISCOUNT) && !offersAreProducts -> charges += ReadCharge(ChargeKind.DISCOUNT, item.copy(amount = -abs(item.amount)))
+            item.name.has(SERVICE) -> charges += ReadCharge(ChargeKind.SERVICE, item)
+            item.name.has(TAX) -> charges += ReadCharge(ChargeKind.TAX, item)
+            else -> items += item
         }
-        return Receipt(title(lines, valid), items, charges, total).withoutIncludedTaxes()
+        return (totals.firstOrNull { (name, _) -> !name.has(TAX) && !name.has(DISCOUNT) && !name.has(SERVICE) } ?: totals.firstOrNull())?.second
+            ?: Receipt(title, items, charges, null)
     }
 
     private class Placed(val word: Word, val top: Float, val bottom: Float) {
@@ -128,22 +138,13 @@ class ReceiptParser(private val digits: Int) {
         val m = PRICE.matchEntire(text.trim()) ?: return null
         val whole = (m.groupValues[2].ifEmpty { m.groupValues[4] }).filter { it.isDigit() }
         val cents = m.groupValues[3].ifEmpty { m.groupValues[5] }
+        // "1.250" is one thousand and something, unless the currency has three decimals.
+        if (digits == 3 && cents.isEmpty() && m.groupValues[2].count { !it.isDigit() } == 1) return Amount(whole.toLong(), m.isNegative, true)
         val value = whole.toLong() * pow10(digits) + if (digits == 0) 0 else cents.padEnd(digits, '0').take(digits).ifEmpty { "0" }.toLong()
-        return Amount(value, m.groupValues[1].isNotEmpty() || m.groupValues[6].isNotEmpty(), cents.isNotEmpty())
+        return Amount(value, m.isNegative, cents.isNotEmpty())
     }
 
-    /** Where prices include taxes, the receipt also prints how much they are. They do not add to the total. */
-    private fun Receipt.withoutIncludedTaxes(): Receipt {
-        if (total == null || balanced || charges.none { it.kind != ChargeKind.DISCOUNT } || charges.size > 8) return this
-        val extra = charges.filter { it.kind != ChargeKind.DISCOUNT }
-        // The combination that keeps the most charges.
-        val sets = (0 until (1 shl extra.size) - 1).sortedByDescending { it.countOneBits() }
-        for (set in sets) {
-            val keep = copy(charges = charges.filter { c -> val i = extra.indexOf(c); i < 0 || set and (1 shl i) != 0 })
-            if (keep.balanced) return keep
-        }
-        return this
-    }
+    private val MatchResult.isNegative get() = groupValues[1].isNotEmpty() || groupValues[6].isNotEmpty()
 
     /** The name of the place: the first line with letters and almost no digits, above the products. */
     private fun title(rows: List<List<Placed>>, prices: List<Priced?>): String? {

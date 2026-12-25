@@ -24,7 +24,6 @@
     <string name="join_two_before_i">%1$s and %2$s</string>
     <string name="join_more">%1$s and %2$d more</string>
     <string name="you">you</string>
-    <string name="percent">%1$s%</string>
 
     <!-- Home -->
     <string name="search">Search</string>

@@ -3,6 +3,7 @@ package es.soutullo.blitter.app
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
+import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.receipt.Receipt
 
 sealed interface Screen {
@@ -46,8 +47,8 @@ data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM)
 /** Messages that can be undone. */
 sealed interface Message {
     data class LineGone(val name: String) : Message
-    data class PersonGone(val name: String) : Message
-    data class Copied(val from: String) : Message
+    data class PersonGone(val person: Person) : Message
+    data class Copied(val from: Person) : Message
     data object CopyRemoved : Message
     data object AllMarked : Message
     data object AllUnmarked : Message
@@ -87,6 +88,8 @@ data class State(
     /** Read, but waiting for an answer about the total. */
     val waiting: Receipt? = null,
     val waitingPhotos: List<String> = emptyList(),
+    /** How people were before writing over their names, by id. */
+    val renaming: Map<Int, Person> = emptyMap(),
     val focus: Focus? = null,
     val undo: Undo? = null,
 )

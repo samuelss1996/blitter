@@ -124,16 +124,12 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
                 ).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(worker) { image ->
                 reader.read(image, worker) { page ->
-                    try {
-                        if (page != null && nowFound(page)) {
-                            val photo = image.toBitmap().upright(image.imageInfo.rotationDegrees)
-                            val saved = Photo(files.save(photo), page)
-                            scope.launch { nowPhoto(saved) }
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not read the image", e)
-                    } finally {
-                        image.close()
+                    image.use {
+                        if (page == null || runCatching { nowFound(page) }.onFailure { e -> Log.w(TAG, "Could not read the image", e) }.getOrDefault(false).not()) return@use
+                        // Once accepted, the screen waits for an answer, even if it is that it could not be saved.
+                        val saved = runCatching { Photo(files.save(it.toBitmap().upright(it.imageInfo.rotationDegrees)), page) }
+                            .onFailure { e -> Log.w(TAG, "Could not save the photo", e) }.getOrNull()
+                        scope.launch { nowPhoto(saved) }
                     }
                 }
             }
