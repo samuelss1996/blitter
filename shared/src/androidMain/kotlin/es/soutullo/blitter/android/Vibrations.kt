@@ -20,7 +20,6 @@ internal class Vibrations(context: Context) {
     /** False if the app has none for [type]. */
     @SuppressLint("InlinedApi")
     fun play(type: HapticFeedbackType): Boolean = when (type) {
-        HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff -> play(VibrationEffect.EFFECT_CLICK, 20)
         HapticFeedbackType.SegmentTick -> play(VibrationEffect.EFFECT_TICK, 10)
         HapticFeedbackType.LongPress -> play(VibrationEffect.EFFECT_HEAVY_CLICK, 35)
         HapticFeedbackType.Confirm -> play(VibrationEffect.EFFECT_DOUBLE_CLICK, 60)

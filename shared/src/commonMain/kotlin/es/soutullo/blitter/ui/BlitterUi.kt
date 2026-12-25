@@ -57,7 +57,8 @@ private fun Screens(app: App, platform: Platform) {
         // As a key, back would leave the text by itself and then also the page.
         val back = Modifier.onPreviewKeyEvent { (it.key == Key.Back && writing.now).also { ours -> if (ours && it.type == KeyEventType.KeyUp) focus.clearFocus() } }
         Box(back.fillMaxSize().focusTarget().background(colors.paper)) {
-            WritingEndsWithKeyboard()
+            WritingEndsWithKeyboard(platform)
+            if (writing.now) platform.OnBackWriting { focus.clearFocus() }
             LaunchedEffect(app.state.screen::class) { if (app.state.focus == null) focus.clearFocus() }
             Pages(app, platform) { shown ->
                 when (shown.state.screen) {

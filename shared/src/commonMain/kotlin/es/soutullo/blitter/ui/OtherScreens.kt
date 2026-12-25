@@ -231,7 +231,7 @@ private fun Vibration(on: Boolean, change: (Boolean) -> Unit) {
     val feel = LocalHapticFeedback.current
     Setting(
         Icon.VIBRATION, stringResource(Res.string.vibration),
-        Modifier.tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.ToggleOn) }.semantics { toggleableState = ToggleableState(on) },
+        Modifier.tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.Confirm) }.semantics { toggleableState = ToggleableState(on) },
     ) { Switch(on) }
 }
 

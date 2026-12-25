@@ -15,19 +15,29 @@ import android.provider.Settings.Global
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.Log
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.FileProvider
 import com.google.android.play.core.review.ReviewManagerFactory
 import es.soutullo.blitter.app.Platform
@@ -203,6 +213,25 @@ class AndroidPlatform(private val context: Context, override val version: String
     override fun vibrate(type: HapticFeedbackType) = vibrations.play(type)
     var whiteBars by mutableStateOf(false)
         private set
+    /** Otherwise the keyboard takes the gesture for itself, and the text would keep the cursor until it is closed. */
+    @Composable override fun OnBackWriting(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val view = LocalView.current
+        val now by rememberUpdatedState(action)
+        DisposableEffect(view) {
+            val back = OnBackInvokedCallback { now() }
+            val system = view.findOnBackInvokedDispatcher()
+            system?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back)
+            onDispose { system?.unregisterOnBackInvokedCallback(back) }
+        }
+    }
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable override fun keyboardStays(): Boolean {
+        val density = LocalDensity.current
+        val target = WindowInsets.imeAnimationTarget.getBottom(density)
+        // With a real keyboard, the one of the phone may be only a small bar that takes no height.
+        return target > 0 || WindowInsets.ime.getBottom(density) == 0 && WindowInsets.isImeVisible
+    }
     @Composable override fun WhiteBars() = DisposableEffect(Unit) { whiteBars = true; onDispose { whiteBars = false } }
     @Composable override fun reducedMotion(): Boolean {
         val resolver = LocalContext.current.contentResolver
@@ -219,6 +248,6 @@ class AndroidPlatform(private val context: Context, override val version: String
         const val NO_APP = "com.android.fallback"
         val RIGHT_TO_LEFT = setOf(CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC)
         const val DEVELOPER = "samuelsoutullosobral@gmail.com"
-        const val PRIVACY = ""
+        const val PRIVACY = "https://samuelss1996.github.io/assets/html/blitter/privacy-policy-updated.html"
     }
 }
