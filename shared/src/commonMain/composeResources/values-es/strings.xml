@@ -182,11 +182,19 @@
     <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas o dudas</string>
     <string name="privacy">Política de privacidad</string>
+    <string name="trash">Papelera</string>
+    <string name="empty_trash">Vaciar</string>
+    <string name="empty_trash_title">¿Vaciar la papelera?</string>
+    <string name="empty_trash_help">Sus cuentas se borran para siempre.</string>
+    <string name="trash_is_empty">La papelera está vacía</string>
+    <string name="restore">Recuperar</string>
+    <string name="delete_for_ever">Eliminar para siempre</string>
+    <string name="restored">Cuenta recuperada</string>
     <string name="erase">Borrar datos de la app</string>
     <string name="erase_help">Incluye todas las cuentas y nombres recientes</string>
     <string name="erase_title">¿Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
-    <string name="erase_message">Se borran todas las cuentas y los nombres recientes. No se puede deshacer.</string>
+    <string name="erase_message">Se borran todas las cuentas, las de la papelera y los nombres recientes. No se puede deshacer.</string>
 
     <string name="no_mail_title">No hay app de correo</string>
     <string name="no_mail_help">Escríbeme desde donde quieras a %1$s</string>
@@ -203,6 +211,18 @@
     <plurals name="chosen">
         <item quantity="one">%1$d elegida</item>
         <item quantity="other">%1$d elegidas</item>
+    </plurals>
+    <plurals name="trash_help">
+        <item quantity="one">Cuentas eliminadas en el último día</item>
+        <item quantity="other">Cuentas eliminadas en los últimos %1$d días</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">Queda %1$d día</item>
+        <item quantity="other">Quedan %1$d días</item>
+    </plurals>
+    <plurals name="gone_in">
+        <item quantity="one">Se borra para siempre en %1$d día.</item>
+        <item quantity="other">Se borra para siempre en %1$d días.</item>
     </plurals>
     <plurals name="bills_gone">
         <item quantity="one">Cuenta eliminada</item>

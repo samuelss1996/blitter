@@ -260,6 +260,7 @@ private fun textOf(m: Message): String = when (m) {
     Message.AllUnmarked -> stringResource(Res.string.all_unmarked)
     Message.Duplicated -> stringResource(Res.string.duplicated)
     is Message.BillsGone -> pluralStringResource(Res.plurals.bills_gone, m.count, m.count)
+    Message.Restored -> stringResource(Res.string.restored)
     is Message.RecentGone -> stringResource(Res.string.recent_gone, m.name)
     Message.Rounded -> stringResource(Res.string.rounded)
 }
@@ -360,7 +361,7 @@ fun Field(
                 if (editing != null) {
                     val now = if (focused) editing() else text
                     value = TextFieldValue(now, if (focused) TextRange(0, now.length) else TextRange.Zero)
-                    selecting = focused && now.isNotEmpty()
+                    selecting = focused
                 } else value = value.copy(selection = if (focused) TextRange(value.text.length) else TextRange.Zero)
                 onFocus(focused)
             }

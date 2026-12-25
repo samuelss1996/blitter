@@ -95,6 +95,8 @@ data class Bill(
     val turn: Int = 0,
     val adSeen: Boolean = false,
     val nextId: Int = 1,
+    /** When it was put in the trash. */
+    val deleted: Long? = null,
 ) {
     val productsTotal get() = lines.sumOf { it.amount }
     val isEmpty get() = lines.isEmpty() && charges.isEmpty()

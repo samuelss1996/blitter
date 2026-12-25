@@ -182,11 +182,19 @@
     <string name="contact">Contato</string>
     <string name="contact_help">Erros, ideias ou dúvidas</string>
     <string name="privacy">Política de privacidade</string>
+    <string name="trash">Lixeira</string>
+    <string name="empty_trash">Esvaziar</string>
+    <string name="empty_trash_title">Esvaziar a lixeira?</string>
+    <string name="empty_trash_help">As contas dela serão apagadas para sempre.</string>
+    <string name="trash_is_empty">A lixeira está vazia</string>
+    <string name="restore">Recuperar</string>
+    <string name="delete_for_ever">Excluir para sempre</string>
+    <string name="restored">Conta recuperada</string>
     <string name="erase">Apagar dados do app</string>
     <string name="erase_help">Inclui todas as contas e nomes recentes</string>
     <string name="erase_title">Apagar tudo?</string>
     <string name="erase_all">Apagar tudo</string>
-    <string name="erase_message">Serão apagadas todas as contas e os nomes recentes. Não dá para desfazer.</string>
+    <string name="erase_message">Serão apagadas todas as contas, as da lixeira e os nomes recentes. Não dá para desfazer.</string>
 
     <string name="no_mail_title">Não há app de e-mail</string>
     <string name="no_mail_help">Escreva para mim de onde quiser: %1$s</string>
@@ -203,6 +211,18 @@
     <plurals name="chosen">
         <item quantity="one">%1$d escolhida</item>
         <item quantity="other">%1$d escolhidas</item>
+    </plurals>
+    <plurals name="trash_help">
+        <item quantity="one">Contas excluídas no último dia</item>
+        <item quantity="other">Contas excluídas nos últimos %1$d dias</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">Falta %1$d dia</item>
+        <item quantity="other">Faltam %1$d dias</item>
+    </plurals>
+    <plurals name="gone_in">
+        <item quantity="one">Será apagada para sempre em %1$d dia.</item>
+        <item quantity="other">Será apagada para sempre em %1$d dias.</item>
     </plurals>
     <plurals name="bills_gone">
         <item quantity="one">Conta excluída</item>
