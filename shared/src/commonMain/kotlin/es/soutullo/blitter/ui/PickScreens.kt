@@ -23,9 +23,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -105,7 +102,6 @@ private fun CheckBox(on: Boolean) = Box(Modifier.size(28.dp, 26.dp), Alignment.C
     if (on) Tick() else Box(Modifier.size(18.dp).border(1.5.dp, colors.box))
 }
 
-private fun HapticFeedback.marked(on: Boolean) = performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
 /** Everything, or the same as someone before. */
 @Composable
@@ -113,9 +109,8 @@ private fun QuickLine(app: App, bill: Bill, person: Int) = Row(
     Modifier.padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash), Arrangement.SpaceBetween, Alignment.CenterVertically,
 ) {
     val all = app.hasAll(person)
-    val feel = LocalHapticFeedback.current
     Row(
-        Modifier.tap(role = Role.Checkbox) { feel.marked(!all); app.toggleAll() }.heightIn(min = 48.dp).semantics { toggleableState = ToggleableState(all) }.padding(end = 24.dp),
+        Modifier.tap(role = Role.Checkbox) { app.toggleAll() }.heightIn(min = 48.dp).semantics { toggleableState = ToggleableState(all) }.padding(end = 24.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) { CheckBox(all); Say(stringResource(Res.string.everything), weight = FontWeight.SemiBold) }
     val examples = app.examples
@@ -149,9 +144,8 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
     val mine = shares[person] ?: 0
     val on = mine > 0
     val help = whoElse(bill, line, person, mine)
-    val feel = LocalHapticFeedback.current
     val big = bigLetters()
-    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { feel.marked(!on); app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
             Column(Modifier.padding(start = 9.dp).weight(1f)) {

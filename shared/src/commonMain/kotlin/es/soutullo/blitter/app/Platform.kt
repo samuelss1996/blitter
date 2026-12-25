@@ -50,6 +50,12 @@ interface Platform {
      */
     @Composable fun OnBack(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, action: () -> Unit)
 
+    /** Going back while the keyboard is open, before it closes by itself. Only where Android allows it. */
+    @Composable fun OnBackWriting(action: () -> Unit)
+
+    /** Whether the keyboard is open or opening. False as soon as it starts to close. */
+    @Composable fun keyboardStays(): Boolean
+
     /** While it is on the screen, the clock, the battery and the buttons of the system are white. */
     @Composable fun WhiteBars()
 

@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Message
+import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
@@ -105,13 +106,13 @@ class Writing {
 
 val LocalWriting = staticCompositionLocalOf { Writing() }
 
-/** Closing the keyboard is finishing. The system may close it alone, and the cursor would stay there. */
+/** Closing the keyboard is finishing, at the same time. The system may close it alone, and the cursor would stay there. */
 @Composable
-fun WritingEndsWithKeyboard() {
+fun WritingEndsWithKeyboard(platform: Platform) {
     val writing = LocalWriting.current
     val focus = LocalFocusManager.current
     val window = LocalWindowInfo.current
-    val open = keyboardOpen()
+    val open = platform.keyboardStays()
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         // Not when going to another app, which also closes it.
