@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,9 +72,9 @@ fun HomeScreen(app: App, platform: Platform) {
     Page(
         "Blitter",
         background = colors.desk,
-        header = { HomeBar(app, empty) },
+        header = { HomeBar(app) },
         over = {
-            if (s.query == null && s.selected == null) NewBill(app, Modifier.align(Alignment.BottomCenter))
+            Sinking(s.query == null && s.selected == null, Modifier.align(Alignment.BottomCenter)) { NewBill(app) }
             UndoBar(app, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 96.dp))
         },
     ) {
@@ -112,40 +113,51 @@ fun Modifier.afterTickets(app: App): Modifier {
     return appearing { shown.value }
 }
 
+private enum class Bar { USUAL, SEARCH, SELECTION }
+
 @Composable
-private fun HomeBar(app: App, empty: Boolean) {
+private fun HomeBar(app: App) {
+    val now = app.state.let { if (it.selected != null) Bar.SELECTION else if (it.query != null) Bar.SEARCH else Bar.USUAL }
+    Swapping(now) { bar -> HomeBar(app.whileOn(bar == now), bar, leaving = bar != now) }
+}
+
+@Composable
+private fun HomeBar(app: App, bar: Bar, leaving: Boolean) = Row(
+    Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
+) {
     val s = app.state
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        when {
-            s.selected != null -> {
-                IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
-                val chosen = pluralStringResource(Res.plurals.chosen, s.selected.size, s.selected.size)
-                Say(if (bigLetters()) "${s.selected.size}" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
-                if (app.foundBills.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
-                Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = s.selected.isNotEmpty()) { app.deleteSelected() }
-            }
-            s.query != null -> {
-                IconButton(Icon.CLOSE, stringResource(Res.string.close), Modifier.padding(end = 4.dp)) { app.closeTop() }
-                val letters = LocalLetters.current
-                Field(
-                    s.query, { app.search(it) }, letters.plain(18f, colors.ink, FontWeight.Medium), stringResource(Res.string.search_hint), Modifier.weight(1f).height(tall(48.dp, 24f)),
-                    hint = stringResource(Res.string.search_hint), hintStyle = letters.plain(18f, colors.hint), action = ImeAction.Search, wanted = true,
-                )
-            }
-            else -> {
-                Say("Blitter", Modifier.weight(1f).semantics { heading() }, 25f, weight = FontWeight.Bold)
-                if (!empty) IconButton(Icon.SEARCH, stringResource(Res.string.search)) { app.search() }
-                IconButton(Icon.SETTINGS, stringResource(Res.string.settings)) { app.settings() }
-            }
+    when (bar) {
+        Bar.SELECTION -> {
+            val count = s.selected.orEmpty().size
+            IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
+            val chosen = pluralStringResource(Res.plurals.chosen, count, count)
+            Say(if (bigLetters()) "$count" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
+            if (app.foundBills.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
+            Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = count > 0) { app.deleteSelected() }
+        }
+        Bar.SEARCH -> {
+            IconButton(Icon.CLOSE, stringResource(Res.string.close), Modifier.padding(end = 4.dp)) { app.closeTop() }
+            val letters = LocalLetters.current
+            val focus = LocalFocusManager.current
+            LaunchedEffect(leaving) { if (leaving) focus.clearFocus() }
+            Field(
+                s.query.orEmpty(), { app.search(it) }, letters.plain(18f, colors.ink, FontWeight.Medium), stringResource(Res.string.search_hint), Modifier.weight(1f).height(tall(48.dp, 24f)),
+                hint = stringResource(Res.string.search_hint), hintStyle = letters.plain(18f, colors.hint), action = ImeAction.Search, wanted = !leaving,
+            )
+        }
+        Bar.USUAL -> {
+            Say("Blitter", Modifier.weight(1f).semantics { heading() }, 25f, weight = FontWeight.Bold)
+            Fading(s.bills.isNotEmpty()) { IconButton(Icon.SEARCH, stringResource(Res.string.search)) { app.search() } }
+            IconButton(Icon.SETTINGS, stringResource(Res.string.settings)) { app.settings() }
         }
     }
 }
 
 @Composable
-private fun NewBill(app: App, modifier: Modifier) {
+private fun NewBill(app: App) {
     val glow = colors.button.copy(alpha = if (colors.dark) 0f else 0.3f)
     Row(
-        modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 22.dp)
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 22.dp)
             .dropShadow(CircleShape, Shadow(18.dp, glow, offset = DpOffset(0.dp, 6.dp)))
             .tap { app.newBill() }.background(colors.button, CircleShape).heightIn(min = 58.dp).padding(start = 22.dp, end = 26.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically,

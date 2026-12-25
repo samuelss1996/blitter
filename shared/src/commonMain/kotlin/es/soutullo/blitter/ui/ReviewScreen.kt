@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,7 +100,7 @@ fun ReviewScreen(app: App, platform: Platform) {
     var current by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(current == null, app) { if (current == null) { delay(200); app.tidyReview() } }
     val onFocus = { id: Int -> { on: Boolean -> if (on) current = id else if (current == id) current = null } }
-    val keyboard = keyboardOpen()
+    val keyboard = platform.keyboardTakesRoom()
     val writing = bill.source == Source.HAND
     // Nothing is missing when it adds up to the receipt. What was there when starting to write does not go away until finishing.
     val missing = remember(current == null) { !bill.balanced }
@@ -130,7 +129,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                     action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = onFocus(NAME),
                 )
             }
-            if (!keyboard) Title(title)
+            Folding(!keyboard) { Title(title) }
         },
         footer = { ReviewFooter(app, screen, bill, keyboard, onFocus(TOTAL)) },
         over = { OnTop(app) { seen, overlay -> if (overlay is Overlay.Photo && photos.isNotEmpty()) PhotoScreen(seen, platform, bill, photos) } },
@@ -139,27 +138,26 @@ fun ReviewScreen(app: App, platform: Platform) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
-            val rows = bill.lines.map { it.id } + bill.nextId
-            rows.forEachIndexed { i, id ->
-                key(id) {
-                    val line = bill.line(id)
-                    Printing(i, screen.fresh && !still) {
-                        EntryRow(
-                            app, id, line?.name.orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
-                            editing = { line?.amount?.takeIf { it != 0L }?.let(money::plain).orEmpty() },
-                            nameByHand = line?.nameByHand ?: true, amountByHand = line?.amountByHand ?: true,
-                            nameDoubt = line?.nameDoubt == true, amountDoubt = line?.amountDoubt == true,
-                            ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, onFocus = onFocus(id),
-                            onName = { app.nameLine(id, it) }, onAmount = { app.amountLine(id, it) },
-                            nextOnName = { if (line?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
-                            nextOnAmount = { app.focusOn(Focus.Name(rows.getOrElse(i + 1) { id + 1 })) },
-                            onDelete = { focus.clearFocus(); app.deleteLine(id) },
-                        ) { line?.area?.let { PhotoPiece(photos[it.photo], it, Modifier.weight(1f)) } }
-                    }
+            // The last one is where to write another.
+            val rows = bill.lines.map { it.id to it } + (bill.nextId to null)
+            Rows(rows, { it.first }) { (id, line) ->
+                val i = rows.indexOfFirst { it.first == id }
+                Printing(i, screen.fresh && !still) {
+                    EntryRow(
+                        app, id, line?.name.orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
+                        editing = { line?.amount?.takeIf { it != 0L }?.let(money::plain).orEmpty() },
+                        nameByHand = line?.nameByHand ?: true, amountByHand = line?.amountByHand ?: true,
+                        nameDoubt = line?.nameDoubt == true, amountDoubt = line?.amountDoubt == true,
+                        ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, onFocus = onFocus(id),
+                        onName = { app.nameLine(id, it) }, onAmount = { app.amountLine(id, it) },
+                        nextOnName = { if (line?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
+                        nextOnAmount = { app.focusOn(Focus.Name(rows.getOrNull(i + 1)?.first ?: (id + 1))) },
+                        onDelete = { focus.clearFocus(); app.deleteLine(id) },
+                    ) { line?.area?.let { PhotoPiece(photos[it.photo], it, Modifier.weight(1f)) } }
                 }
             }
-            if (bill.charges.isNotEmpty()) Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(2.dp).dashedLine(colors.dash))
-            for (charge in bill.charges) key(charge.id) {
+            Folding(bill.charges.isNotEmpty(), below = true) { Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(2.dp).dashedLine(colors.dash)) }
+            Rows(bill.charges, { it.id }) { charge ->
                 EntryRow(
                     app, charge.id, if (current == charge.id) charge.name else app.label(charge), if (charge.amount == 0L) "" else money.text(charge.amount),
                     editing = {
@@ -178,11 +176,11 @@ fun ReviewScreen(app: App, platform: Platform) {
                     }
                 }
             }
-            if (canAdd) FlowRow(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Folding(canAdd, below = true) { FlowRow(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 Link(stringResource(Res.string.add_discount), size = 14.5f) { app.addCharge(ChargeKind.DISCOUNT) }
                 Link(stringResource(Res.string.add_tax), size = 14.5f) { app.addCharge(ChargeKind.TAX) }
                 Link(stringResource(Res.string.add_service), size = 14.5f) { app.addCharge(ChargeKind.SERVICE) }
-            }
+            } }
         }
     }
 }
@@ -212,10 +210,11 @@ private fun EntryRow(
     // The field scrolls into view on its own, but what appears under it does not.
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(current) { if (current) { delay(350); view.bringIntoView() } }
+    val box by turning(current)
     Column(
-        Modifier.fillMaxWidth().bringIntoViewRequester(view).then(
-            if (current) Modifier.padding(vertical = 3.dp).background(colors.editing, Soft).border(1.5.dp, colors.pen, Soft).padding(horizontal = 6.dp) else Modifier.padding(horizontal = 6.dp),
-        ),
+        Modifier.fillMaxWidth().bringIntoViewRequester(view).padding(vertical = 3.dp * box).then(
+            if (box > 0f) Modifier.background(colors.editing.copy(alpha = box), Soft).border(1.5.dp, colors.pen.copy(alpha = box), Soft) else Modifier,
+        ).padding(horizontal = 6.dp),
     ) {
         val doubt = stringResource(Res.string.doubtful)
         val nameStyle = if (nameByHand) written else printed
@@ -240,9 +239,11 @@ private fun EntryRow(
         }
         if (bigLetters()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) { nameField(Modifier.fillMaxWidth()); amountField() }
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { nameField(Modifier.weight(1f)); amountField() }
-        if (current && !ghost) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
-            tools()
-            Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 6.dp), 14.5f, action = onDelete)
+        Folding(current && !ghost, below = true) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
+                tools()
+                Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 6.dp), 14.5f, action = onDelete)
+            }
         }
     }
 }
@@ -289,38 +290,41 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
     LaunchedEffect(bill.balanced) { if (bill.balanced && circle.value < 1f) { delay(500); circle.animateTo(1f, tween(450)) } }
     var editingTotal by remember { mutableStateOf(false) }
     val right = read == null || bill.balanced
-    Footer(app) {
-        if (read != null && (!bill.balanced || editingTotal)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Printed(stringResource(Res.string.on_receipt), Modifier.weight(1f))
-            val focus = LocalFocusManager.current
-            Field(
-                money.text(read), app::readTotal, LocalLetters.current.printed(15f, if (editingTotal) colors.pen else colors.ink).copy(textAlign = TextAlign.End), stringResource(Res.string.on_receipt),
-                Modifier.width(grown(120.dp)).height(tall(if (keyboard) 40.dp else 44.dp, 20f)).then(if (editingTotal) Modifier.solidLine(colors.pen) else Modifier), editing = { money.plain(read) },
-                action = ImeAction.Done, onAction = { focus.clearFocus() },
-                wanted = app.state.focus == Focus.ReadTotal, onWanted = app::focused, onFocus = { editingTotal = it; onTotal(it) },
-            )
+    val label = stringResource(if (right) Res.string.total else Res.string.sum)
+    Footer(app) { Column {
+        if (read != null) Folding(!bill.balanced || editingTotal, below = true) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Printed(stringResource(Res.string.on_receipt), Modifier.weight(1f))
+                val focus = LocalFocusManager.current
+                Field(
+                    money.text(read), app::readTotal, LocalLetters.current.printed(15f, if (editingTotal) colors.pen else colors.ink).copy(textAlign = TextAlign.End), stringResource(Res.string.on_receipt),
+                    Modifier.width(grown(120.dp)).height(tall(if (keyboard) 40.dp else 44.dp, 20f)).then(if (editingTotal) Modifier.solidLine(colors.pen) else Modifier), editing = { money.plain(read) },
+                    action = ImeAction.Done, onAction = { focus.clearFocus() },
+                    wanted = app.state.focus == Focus.ReadTotal, onWanted = app::focused, onFocus = { editingTotal = it; onTotal(it) },
+                )
+            }
         }
-        val label = stringResource(if (right) Res.string.total else Res.string.sum)
-        if (keyboard) {
+        Swapping(keyboard) { typing ->
             // With the keyboard there is only room for what changes while writing.
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            if (typing) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 if (note.isEmpty() || !bigLetters()) Printed("$label ${money.text(bill.total)}", Modifier.weight(1f), 16f, bold = true, lines = 1)
                 if (note.isNotEmpty()) Written(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 22f)
             }
-            return@Footer
+            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TotalRow(label, Modifier.padding(vertical = if (bill.balanced) 8.dp else 0.dp).padding(end = if (bill.balanced) 18.dp else 0.dp)) {
+                    Amount(money.text(bill.total), if (bill.balanced) Modifier.circled(colors.pen, 1, 18.dp, 7.dp, 3.dp) { circle.value } else Modifier)
+                }
+                if (note.isNotEmpty()) Box(
+                    Modifier.align(Alignment.End).then(if (bill.balanced) Modifier else Modifier.tap { app.goToDoubt() }).heightIn(min = if (bill.balanced) 34.dp else 44.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    Alignment.CenterEnd,
+                ) { Written(note, size = if (bill.balanced) 22f else 27f) }
+                MainButton(
+                    stringResource(if (screen.amending) Res.string.done else if (right) Res.string.split else Res.string.split_anyway), enabled = bill.lines.isNotEmpty(),
+                ) { app.reviewDone() }
+            }
         }
-        TotalRow(label, Modifier.padding(vertical = if (bill.balanced) 8.dp else 0.dp).padding(end = if (bill.balanced) 18.dp else 0.dp)) {
-            Amount(money.text(bill.total), if (bill.balanced) Modifier.circled(colors.pen, 1, 18.dp, 7.dp, 3.dp) { circle.value } else Modifier)
-        }
-        if (note.isNotEmpty()) Box(
-            Modifier.align(Alignment.End).then(if (bill.balanced) Modifier else Modifier.tap { app.goToDoubt() }).heightIn(min = if (bill.balanced) 34.dp else 44.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            Alignment.CenterEnd,
-        ) { Written(note, size = if (bill.balanced) 22f else 27f) }
-        MainButton(
-            stringResource(if (screen.amending) Res.string.done else if (right) Res.string.split else Res.string.split_anyway), enabled = bill.lines.isNotEmpty(),
-        ) { app.reviewDone() }
-    }
+    } }
 }
 
 /** The amount goes below when it does not fit. */

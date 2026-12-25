@@ -172,7 +172,7 @@ private fun DefaultTip(app: App) {
     var on by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val tip = app.state.settings.defaultTip
-    Setting(Icon.TIP, stringResource(Res.string.default_tip), help = if (on) stringResource(Res.string.default_tip_help) else "") {
+    Setting(Icon.TIP, stringResource(Res.string.default_tip), help = stringResource(Res.string.default_tip_help), helping = on) {
         Field(
             app.percent(tip), app::defaultTip, LocalLetters.current.plain(17f, colors.pen, FontWeight.SemiBold).copy(textAlign = TextAlign.End), stringResource(Res.string.default_tip),
             Modifier.width(grown(76.dp)).height(tall(48.dp, 22f)).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
@@ -215,15 +215,17 @@ private fun Option(icon: Icon, name: String, value: String = "", action: () -> U
 @Composable private fun Value(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Unspecified) = Say(text, modifier, 15.5f, colors.pen, FontWeight.Medium, align = align)
 
 @Composable
-private fun Setting(icon: Icon, name: String, modifier: Modifier = Modifier, help: String = "", color: Color = colors.faded, end: @Composable () -> Unit) =
-    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 54.dp).padding(vertical = if (help.isEmpty() && !bigLetters()) 2.dp else 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+private fun Setting(icon: Icon, name: String, modifier: Modifier = Modifier, help: String = "", color: Color = colors.faded, helping: Boolean = help.isNotEmpty(), end: @Composable () -> Unit) {
+    val room by turning(helping || bigLetters())
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 54.dp).padding(vertical = 2.dp + 6.dp * room), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Drawing(icon, color = color)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f)) {
             Name(name)
-            if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded)
+            Folding(helping, below = true) { Say(help, Modifier.padding(top = 1.dp), 14f, colors.faded) }
         }
         end()
     }
+}
 
 /** It can be felt when turning it on. */
 @Composable

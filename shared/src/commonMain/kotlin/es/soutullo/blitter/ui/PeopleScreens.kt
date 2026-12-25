@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Focus
+import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.fill
 import es.soutullo.blitter.app.plain
 import es.soutullo.blitter.model.Person
@@ -46,12 +47,12 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun NamesScreen(app: App) {
+fun NamesScreen(app: App, platform: Platform) {
     val s = app.state
     val bill = s.bill ?: return
     val focus = LocalFocusManager.current
     var current by remember { mutableStateOf<Int?>(null) }
-    val keyboard = keyboardOpen()
+    val keyboard = platform.keyboardTakesRoom()
     // Leaving a line removes it if it is empty and tells apart the repeated names.
     LaunchedEffect(current, app) { if (current == null) { delay(180); app.tidyPeople() } }
     val count = bill.people.count { it.name.isNotBlank() }
@@ -61,12 +62,14 @@ fun NamesScreen(app: App) {
         stringResource(Res.string.who_title),
         header = {
             TopBar(app, "${bill.name} · ${app.money.text(bill.total)}")
-            if (!keyboard) Title(stringResource(Res.string.who_title))
+            Folding(!keyboard) { Title(stringResource(Res.string.who_title)) }
         },
         footer = {
-            if (keyboard) Suggestions(app, writing) { name -> current.let { if (it != null) app.completePerson(it, name) else app.togglePerson(name) } }
-            else Footer(app) {
-                MainButton(if (count == 0) stringResource(Res.string.start) else pluralStringResource(Res.plurals.start_with, count, count), enabled = count > 0) { app.startPicking() }
+            Swapping(keyboard) { typing ->
+                if (typing) Suggestions(app, writing) { name -> current.let { if (it != null) app.completePerson(it, name) else app.togglePerson(name) } }
+                else Footer(app) {
+                    MainButton(if (count == 0) stringResource(Res.string.start) else pluralStringResource(Res.plurals.start_with, count, count), enabled = count > 0) { app.startPicking() }
+                }
             }
         },
     ) {
@@ -78,7 +81,7 @@ fun NamesScreen(app: App) {
                     onNext = { if (person?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(bill.people.getOrNull(place + 1)?.let { Focus.Name(it.id) } ?: Focus.NextPerson) },
                 )
             }
-            if (!keyboard) Recent(app)
+            Folding(!keyboard, below = true) { Recent(app) }
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -90,7 +93,7 @@ private fun NameList(people: List<Person>, nextId: Int, line: @Composable (Int, 
     val total = maxOf(10, people.size + 1)
     val big = bigLetters()
     val order = if (big) (0..people.size).toList() else (0 until 5).flatMap { listOf(it, it + 5) } + (10 until total)
-    Column(Modifier.semantics { isTraversalGroup = true }) {
+    Column(Modifier.growing().semantics { isTraversalGroup = true }) {
         for (pair in order.chunked(if (big) 1 else 2)) key(pair.first()) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
                 for (place in pair) {
@@ -124,7 +127,7 @@ private fun NameLine(
                 hint = if (first) stringResource(Res.string.name) else "", hintStyle = letters.written(24f, colors.hint), capital = KeyboardCapitalization.Words,
                 onAction = onNext, wanted = app.state.focus.let { it == Focus.Name(id) || first && it == Focus.NextPerson }, onWanted = app::focused, onFocus = onFocus,
             )
-            if (current && person != null) IconButton(Icon.CLOSE, stringResource(Res.string.remove_name), Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(person.id) }
+            FoldingInLine(current && person != null) { IconButton(Icon.CLOSE, stringResource(Res.string.remove_name), Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(id) } }
         }
     }
 }
@@ -135,7 +138,11 @@ private fun Suggestions(app: App, writing: String, pick: (String) -> Unit) {
     val people = app.state.bill?.people.orEmpty()
     val names = (app.state.recents.last + app.state.recents.all).distinct()
         .filter { n -> people.none { it.name.trim().equals(n, ignoreCase = true) } && plain(n).startsWith(plain(writing)) }.take(20)
-    if (names.isEmpty()) return
+    Folding(names.isNotEmpty(), below = true) { Names(whileOn(names.isNotEmpty(), names), pick) }
+}
+
+@Composable
+private fun Names(names: List<String>, pick: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().dashedLine(colors.lightDash, top = true).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +150,7 @@ private fun Suggestions(app: App, writing: String, pick: (String) -> Unit) {
 }
 
 @Composable
-private fun Recent(app: App) {
+private fun Recent(app: App) = Column(Modifier.growing()) {
     val people = app.state.bill?.people.orEmpty()
     val all = app.state.recents.all
     // The user alone is not a group.
