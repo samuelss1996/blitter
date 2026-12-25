@@ -6,15 +6,25 @@ import es.soutullo.blitter.model.Bill
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Names already used, to pick them again. */
+/** Names already used, to pick them again. [me] is the one of the user, that depends on the language. */
 @Serializable
-data class Recents(val last: List<String> = emptyList(), val all: List<String> = emptyList()) {
+data class Recents(val last: List<String> = emptyList(), val all: List<String> = emptyList(), val me: String? = null) {
 
     /** [names] become the group of the last time. */
-    fun used(names: List<String>) = if (names.isEmpty()) this else
-        Recents(names, (names + all).distinctBy { it.lowercase() }.take(MAX))
+    fun used(names: List<String>) = if (names.isEmpty()) this else copy(last = names, all = joined(names, all))
 
-    fun without(name: String) = Recents(last - name, all - name)
+    fun without(name: String) = copy(last = last - name, all = all - name)
+
+    /** The user is now called [name]. */
+    fun calling(name: String): Recents {
+        fun List<String>.renamed() = map { if (it.equals(me, ignoreCase = true)) name else it }.distinctBy { it.lowercase() }
+        return if (me == name) this else Recents(last.renamed(), all.renamed(), name)
+    }
+
+    /** Adds what there was before these. */
+    fun after(older: Recents) = Recents(last.ifEmpty { older.last }, joined(all, older.all), me ?: older.me)
+
+    private fun joined(first: List<String>, then: List<String>) = (first + then).distinctBy { it.lowercase() }.take(MAX)
 
     companion object { const val MAX = 200 }
 }
@@ -44,10 +54,13 @@ class Store(private val db: SQLiteConnection) {
 
     val imported get() = value(IMPORTED) != null
 
-    /** Saves the data of versions 1 and 2 and remembers it, so it is not imported again. */
+    /**
+     * Saves the data of versions 1 and 2 and remembers it, so it is not imported again. All or nothing: if it fails, it is
+     * done the next time, and what was made in between stays.
+     */
     fun import(bills: List<Bill>, recents: Recents) = transaction {
         put(bills, "IGNORE")
-        put(RECENTS, json.encodeToString(recents))
+        put(RECENTS, json.encodeToString(recents().after(recents)))
         put(IMPORTED, bills.size.toString())
     }
 

@@ -12,6 +12,7 @@ import es.soutullo.blitter.model.Step
 import es.soutullo.blitter.model.Tip
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -76,6 +77,33 @@ class StoreTest {
         assertEquals(setOf(1L, 4L), store.bills().map { it.id }.toSet())
         assertEquals("Otra", store.bills().first { it.id == 1L }.name)
         assertEquals(listOf("Eva"), store.recents().last)
+    }
+
+    /** If the import failed the first time, what was made since then is not lost. */
+    @Test
+    fun aLateImportKeepsWhatIsNew() {
+        val store = Store(db())
+        val old = OldDatabase(old(), euro, "Tax", "ana")
+        val new = old.bills()[0].copy(id = 5_000, name = "Nueva", date = 5_000)
+        store.save(listOf(new), recents = Recents(listOf("Eva"), listOf("Eva")))
+        store.import(old.bills(), old.recents())
+        assertEquals(5, store.bills().size)
+        assertEquals(Recents(listOf("Eva"), listOf("Eva", "Brais", "Ana")), store.recents())
+    }
+
+    /** All or nothing. */
+    @Test
+    fun aFailedImportLeavesNothing() {
+        val db = db()
+        val store = Store(db)
+        db.execSQL("CREATE TRIGGER fail BEFORE INSERT ON value WHEN NEW.name = 'imported' BEGIN SELECT RAISE(ABORT, 'no'); END")
+        assertFails { store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf("Ana"))) }
+        assertFalse(store.imported)
+        assertEquals(emptyList(), store.bills())
+        assertEquals(Recents(), store.recents())
+        db.execSQL("DROP TRIGGER fail")
+        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf("Ana")))
+        assertEquals(4, store.bills().size)
     }
 
     @Test

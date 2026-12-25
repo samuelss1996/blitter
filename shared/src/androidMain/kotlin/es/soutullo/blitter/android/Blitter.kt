@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Theme
@@ -75,14 +76,17 @@ class Blitter(private val context: Context, version: String, adUnit: String) {
     /** The old file stays as it was, in case something goes wrong, until everything is erased. */
     private fun importOld(tax: String, me: String) {
         val file = context.getDatabasePath(OLD_BILLS)
+        var old: SQLiteConnection? = null
         try {
-            val old = if (file.exists()) AndroidSQLiteDriver().open(file.path) else null
+            if (file.exists()) old = AndroidSQLiteDriver().open(file.path)
             val data = old?.let { OldDatabase(it, platform.localMoney, tax, me) }
             val recents = data?.recents() ?: Recents()
-            store.import(data?.bills().orEmpty(), if (recents.all.any { it.equals(me, ignoreCase = true) }) recents else recents.copy(all = listOf(me) + recents.all))
-            old?.close()
+            val all = if (recents.all.any { it.equals(me, ignoreCase = true) }) recents.all else listOf(me) + recents.all
+            store.import(data?.bills().orEmpty(), recents.copy(all = all, me = me))
         } catch (e: Exception) {
             Log.e(TAG, "Could not read the old bills", e)
+        } finally {
+            old?.close()
         }
     }
 

@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 
 class AppTest {
     private val saved = mutableMapOf<Long, Bill>()
-    private var recents = Recents(listOf("Yo", "Brais"), listOf("Yo", "Brais", "Carme", "Elena"))
+    private var recents = Recents(listOf("Yo", "Brais"), listOf("Yo", "Brais", "Carme", "Elena"), me = "Yo")
     private var noAds = true
     private var time = 1_000L
     private var erased = false
@@ -34,8 +34,8 @@ class AppTest {
         saved.keys -= gone.toSet()
         if (names != null) recents = names
     }, erased = { erased = true }).apply {
-        words = Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %")
         load(emptyList(), recents, state.settings)
+        speak(Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %"))
     }
 
     private val App.bill get() = assertNotNull(state.bill)
@@ -362,12 +362,18 @@ class AppTest {
     @Test
     fun peopleInAnotherLanguage() = with(app()) {
         photo(); reviewDone(); typePerson(bill.nextId, "yo"); addUnnamed()
-        words = words.copy(me = "Me", person = "Person %s")
+        val spanish = words
+        speak(words.copy(me = "Me", person = "Person %s"))
         startPicking()
         assertEquals(listOf(PersonKind.ME, PersonKind.UNNAMED), bill.people.map { it.kind })
-        assertEquals(listOf("yo"), state.recents.last)
+        assertEquals(listOf("Me"), state.recents.last)
+        assertEquals(listOf("Me", "Brais", "Carme", "Elena"), recents.all)
+        assertEquals("Me", saved.getValue(bill.id).people[0].name)
         back(); typePerson(bill.people[1].id, "Ana"); startPicking()
-        assertEquals(listOf("yo", "Ana"), state.recents.last)
+        assertEquals(listOf("Me", "Ana"), state.recents.last)
+        while (state.screen != Screen.Home) back(); speak(spanish)
+        assertEquals(listOf("Yo", "Ana"), recents.last)
+        assertEquals("Yo", saved.values.single().people[0].name)
     }
 
     @Test
@@ -439,7 +445,7 @@ class AppTest {
         undo()
         eraseAll()
         assertTrue(saved.isEmpty() && erased)
-        assertEquals(Recents(all = listOf("Yo")), recents)
+        assertEquals(Recents(all = listOf("Yo"), me = "Yo"), recents)
     }
 
     /** Touches everything at random: it must not crash, and the amounts must always add up. */
