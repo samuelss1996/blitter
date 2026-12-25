@@ -70,7 +70,7 @@ class SplitTest {
 
     @Test
     fun percentageCharges() {
-        val bill = bill(1, listOf(24_490L to null), emptyList(), Tip()).copy(charges = listOf(Charge(99, "Discount", percent = 1_000, discount = true))).recalculated()
+        val bill = bill(1, listOf(24_490L to null), emptyList(), Tip()).copy(charges = listOf(Charge(99, "Discount", percent = 1_000, kind = ChargeKind.DISCOUNT))).recalculated()
         assertEquals(-2_449, bill.charges.single().amount)
     }
 

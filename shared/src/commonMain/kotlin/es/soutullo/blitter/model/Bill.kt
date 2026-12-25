@@ -44,7 +44,9 @@ data class Line(
     }
 }
 
-/** Service, tax or discount. It is shared in proportion to what each person took. */
+enum class ChargeKind { TAX, SERVICE, DISCOUNT }
+
+/** Something on the receipt that is not a product. It is shared in proportion to what each person took. */
 @Serializable
 data class Charge(
     val id: Int,
@@ -52,11 +54,14 @@ data class Charge(
     val amount: Long = 0,
     /** Over all the products. When set, [amount] follows it. */
     val percent: Int? = null,
-    val discount: Boolean = false,
+    /** The name is only what is shown: it can be in any language and be changed. */
+    val kind: ChargeKind = ChargeKind.TAX,
     val nameByHand: Boolean = false,
     val amountByHand: Boolean = false,
     val area: Area? = null,
-)
+) {
+    val isDiscount get() = kind == ChargeKind.DISCOUNT
+}
 
 @Serializable
 data class Tip(val percent: Int = 0, val fixed: Long? = null)
@@ -85,6 +90,7 @@ data class Bill(
     val productsTotal get() = lines.sumOf { it.amount }
     val chargesTotal get() = charges.sumOf { it.amount }
     val total get() = productsTotal + chargesTotal
+    val hasService get() = charges.any { it.kind == ChargeKind.SERVICE && it.amount > 0 }
     val balanced get() = readTotal != null && readTotal == total
 
     fun sharesOf(line: Line): Map<Int, Int> = when {
@@ -99,7 +105,7 @@ data class Bill(
     /** Percentage charges follow the products. */
     fun recalculated(): Bill = productsTotal.let { products ->
         copy(charges = charges.map { c ->
-            if (c.percent == null) c else c.copy(amount = percentOf(products, c.percent).let { if (c.discount) -it else it })
+            if (c.percent == null) c else c.copy(amount = percentOf(products, c.percent).let { if (c.isDiscount) -it else it })
         })
     }
 

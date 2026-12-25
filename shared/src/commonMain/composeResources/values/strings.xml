@@ -76,7 +76,8 @@
     <string name="product">Product</string>
     <string name="price">Price</string>
     <string name="add_discount">+ Discount</string>
-    <string name="add_service">+ Service or tax</string>
+    <string name="add_tax">+ Tax</string>
+    <string name="add_service">+ Service charge</string>
     <string name="as_percent">Percentage</string>
     <string name="as_amount">Amount</string>
     <string name="on_receipt">On the receipt</string>

@@ -1,5 +1,6 @@
 package es.soutullo.blitter.receipt
 
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.pow10
 import kotlin.math.abs
 
@@ -170,7 +171,7 @@ class ReceiptParser(private val digits: Int) {
         val SUBTOTAL = words("sub[- ]?total\\p{L}*", "sous[- ]?total", "zwischensumme", "subtotale", "net total", "total net", "base imp\\p{L}*\\.?", "total items", "total art[ií]culos", "suma parcial")
         val TOTAL = words("total", "totale", "totaal", "totalt", "gesamt", "gesamtbetrag", "summe", "suma", "razem", "összesen", "amount due", "balance due", "importe total", "a pagar", "a pagare", "zu zahlen")
         val TAX = words("tax", "taxes", "impuestos?", "impostos?", "iva", "i\\.v\\.a\\.?", "vat", "tva", "mwst", "ust", "gst", "hst", "pst", "cgst", "sgst", "igic", "btw", "moms", "icms", "ptu", "áfa")
-        val SERVICE = words("service", "servicio", "servizo", "serviço", "servizio", "coperto", "cubierto", "couvert", "gratuity", "svc", "obsługa", "taxa de serviço")
+        val SERVICE = words("service", "servicio", "servizo", "serviço", "servizio", "coperto", "cubierto", "couvert", "gratuity", "tip", "propina", "gorjeta", "svc", "obsługa", "taxa de serviço")
         val DISCOUNT = words("discount", "descuento", "desconto", "dto\\.?", "dcto\\.?", "sconto", "remise", "rabatt?", "coupon", "cup[oó]n", "vale", "promo\\p{L}*", "zniżka")
     }
 }

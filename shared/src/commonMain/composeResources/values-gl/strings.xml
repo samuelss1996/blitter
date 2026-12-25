@@ -66,7 +66,8 @@
     <string name="product">Produto</string>
     <string name="price">Prezo</string>
     <string name="add_discount">+ Desconto</string>
-    <string name="add_service">+ Servizo ou imposto</string>
+    <string name="add_tax">+ Imposto</string>
+    <string name="add_service">+ Servizo</string>
     <string name="as_percent">Porcentaxe</string>
     <string name="as_amount">Importe</string>
     <string name="on_receipt">No tícket</string>

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +67,7 @@ import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Screen
 import es.soutullo.blitter.model.Area
 import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.Source
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
@@ -160,10 +162,10 @@ fun ReviewScreen(app: App, platform: Platform) {
                     }
                 }
             }
-            if (canAdd) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                Link(stringResource(Res.string.add_discount), Modifier.weight(1f, fill = false), 14.5f) { app.addCharge(true) }
-                Spacer(Modifier.weight(0.1f))
-                Link(stringResource(Res.string.add_service), Modifier.weight(1.4f, fill = false), 14.5f, align = Alignment.CenterEnd) { app.addCharge(false) }
+            if (canAdd) FlowRow(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                Link(stringResource(Res.string.add_discount), size = 14.5f) { app.addCharge(ChargeKind.DISCOUNT) }
+                Link(stringResource(Res.string.add_tax), size = 14.5f) { app.addCharge(ChargeKind.TAX) }
+                Link(stringResource(Res.string.add_service), size = 14.5f) { app.addCharge(ChargeKind.SERVICE) }
             }
         }
     }

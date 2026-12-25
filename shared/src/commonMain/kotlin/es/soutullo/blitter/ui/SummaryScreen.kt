@@ -225,7 +225,7 @@ private fun BoxScope.TipSheet(app: App, bill: Bill, split: Split) = Sheet(string
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.CenterEnd) {
         if (round != split.total) Link(stringResource(Res.string.round_to, money.text(round))) { focus.clearFocus(); app.tipRoundUp() }
     }
-    if (app.hasService(bill)) Written(stringResource(Res.string.tip_has_service), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center)
+    if (bill.hasService) Written(stringResource(Res.string.tip_has_service), Modifier.fillMaxWidth(), 22f, align = TextAlign.Center)
     else if (bill.charges.isNotEmpty()) Say(stringResource(Res.string.tip_base, money.text(split.subtotal)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
     MainButton(stringResource(Res.string.done)) { app.show(null) }
 }

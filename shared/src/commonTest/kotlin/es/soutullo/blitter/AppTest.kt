@@ -9,6 +9,7 @@ import es.soutullo.blitter.app.State
 import es.soutullo.blitter.app.Words
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
+import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.Step
 import kotlin.random.Random
@@ -184,7 +185,7 @@ class AppTest {
 
     @Test
     fun charges() = with(app()) {
-        photo(); addCharge(true)
+        photo(); addCharge(ChargeKind.DISCOUNT)
         val id = bill.charges.single().id
         assertEquals(Focus.Amount(id), state.focus)
         amountCharge(id, "4")
@@ -197,6 +198,28 @@ class AppTest {
         assertEquals("Descuento", bill.charges.single().name)
         tidyReview()
         assertTrue(bill.charges.isEmpty())
+    }
+
+    /** What a charge is does not depend on its name: only with service the usual tip is not added. */
+    @Test
+    fun usualTipWithCharges() = with(app()) {
+        fun tipWith(kind: ChargeKind, name: String? = null): Int {
+            picked()
+            val before = bill.charges.size
+            addCharge(kind)
+            val id = bill.charges.last().id
+            assertEquals(before + 1, bill.charges.size)
+            amountCharge(id, "3")
+            if (name != null) nameCharge(id, name)
+            reviewDone()
+            return bill.tip.percent
+        }
+        defaultTip("10")
+        assertEquals(1_000, tipWith(ChargeKind.TAX))
+        assertEquals("Impuestos", bill.charges.single().name)
+        assertEquals(1_000, tipWith(ChargeKind.TAX, "Servicio de mesa"))
+        assertEquals(0, tipWith(ChargeKind.SERVICE))
+        assertEquals(0, tipWith(ChargeKind.SERVICE, "Bedienung"))
     }
 
     @Test
@@ -399,7 +422,7 @@ class AppTest {
                 val line = any(bill.lines.map { it.id } + bill.nextId)!!
                 val charge = any(bill.charges.map { it.id })
                 when (r.nextInt(12)) {
-                    0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(r.nextBoolean()); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
+                    0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(ChargeKind.entries.random(r)); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
                     9 -> if (charge != null) when (r.nextInt(4)) { 0 -> amountCharge(charge, text); 1 -> nameCharge(charge, text); 2 -> chargeAsPercent(charge, r.nextBoolean()); else -> deleteCharge(charge) }
                     else -> reviewDone()
                 }
