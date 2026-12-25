@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,15 +33,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -52,10 +50,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -104,13 +107,17 @@ fun ReviewScreen(app: App, platform: Platform) {
     val missing = remember(current == null) { !bill.balanced }
     val canAdd = !bill.balanced || current != null && missing
 
+    val title = stringResource(if (writing) Res.string.by_hand_title else Res.string.review_title)
     Page(
+        title,
         header = {
+            // With big letters the name does not fit between the buttons.
+            val under = bigLetters()
             Box(Modifier.fillMaxWidth()) {
                 TopBar(app) {
                     val currency = stringResource(Res.string.currency)
-                    Box(Modifier.tap(currency) { focus.clearFocus(); app.chooseCurrency() }.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "$currency: ${money.code}" }, Alignment.Center) {
-                        Say(money.symbol, size = 18f, color = colors.pen, weight = FontWeight.SemiBold, lines = 1)
+                    Box(Modifier.tap("$currency: ${money.code}") { focus.clearFocus(); app.chooseCurrency() }.sizeIn(minWidth = 48.dp, minHeight = 48.dp), Alignment.Center) {
+                        Say(money.symbol, Modifier.clearAndSetSemantics { }, 18f, color = colors.pen, weight = FontWeight.SemiBold, lines = 1)
                     }
                     if (photos.isNotEmpty()) IconButton(Icon.GALLERY, stringResource(Res.string.see_photo), color = colors.pen) { focus.clearFocus(); app.show(Overlay.Photo()) }
                 }
@@ -118,12 +125,12 @@ fun ReviewScreen(app: App, platform: Platform) {
                 val named = current == NAME
                 Field(
                     bill.name, app::renameBill, letters.plain(14.5f, if (named) colors.pen else colors.faded, FontWeight.Medium).copy(textAlign = TextAlign.Center),
-                    stringResource(Res.string.bill_name), Modifier.align(Alignment.BottomCenter).padding(horizontal = if (bill.photos.isEmpty()) 64.dp else 108.dp).fillMaxWidth().height(46.dp)
+                    stringResource(Res.string.bill_name), Modifier.align(Alignment.BottomCenter).padding(top = if (under) 54.dp else 0.dp).padding(horizontal = if (under) 20.dp else if (bill.photos.isEmpty()) 64.dp else 108.dp).fillMaxWidth().height(tall(46.dp, 19f))
                         .then(if (named) Modifier.solidLine(colors.pen) else Modifier),
                     action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = onFocus(NAME),
                 )
             }
-            if (!keyboard) Title(stringResource(if (writing) Res.string.by_hand_title else Res.string.review_title))
+            if (!keyboard) Title(title)
         },
         footer = { ReviewFooter(app, screen, bill, keyboard, onFocus(TOTAL)) },
         over = { OnTop(app) { seen, overlay -> if (overlay is Overlay.Photo && photos.isNotEmpty()) PhotoScreen(seen, platform, bill, photos) } },
@@ -165,8 +172,8 @@ fun ReviewScreen(app: App, platform: Platform) {
                 ) {
                     if (charge.area != null) PhotoPiece(photos[charge.area.photo], charge.area, Modifier.weight(1f))
                     else {
-                        Choice(money.symbol, charge.percent == null, stringResource(Res.string.as_amount)) { app.chargeAsPercent(charge.id, false) }
-                        Choice("%", charge.percent != null, stringResource(Res.string.as_percent)) { app.chargeAsPercent(charge.id, true) }
+                        Choice(money.symbol, charge.percent == null, label = stringResource(Res.string.as_amount)) { app.chargeAsPercent(charge.id, false) }
+                        Choice("%", charge.percent != null, label = stringResource(Res.string.as_percent)) { app.chargeAsPercent(charge.id, true) }
                         Spacer(Modifier.weight(1f))
                     }
                 }
@@ -188,7 +195,7 @@ private const val TOTAL = 0
 private fun Printing(place: Int, on: Boolean, content: @Composable () -> Unit) {
     val shown = remember { Animatable(if (on) 0f else 1f) }
     LaunchedEffect(Unit) { if (on) { delay(60L + place * 45L); shown.animateTo(1f, tween(90)) } }
-    Box(Modifier.graphicsLayer { alpha = if (shown.value > 0) 1f else 0f; translationY = (shown.value - 1) * 6.dp.toPx() }) { content() }
+    Box(Modifier.graphicsLayer { alpha = if (shown.value > 0) 1f else 0.01f; translationY = (shown.value - 1) * 6.dp.toPx() }) { content() }
 }
 
 @Composable
@@ -210,23 +217,29 @@ private fun EntryRow(
             if (current) Modifier.padding(vertical = 3.dp).background(colors.editing, Soft).border(1.5.dp, colors.pen, Soft).padding(horizontal = 6.dp) else Modifier.padding(horizontal = 6.dp),
         ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val nameStyle = if (nameByHand) written else printed
+        val doubt = stringResource(Res.string.doubtful)
+        val nameStyle = if (nameByHand) written else printed
+        val nameField = @Composable { modifier: Modifier ->
             Field(
                 name, onName, nameStyle, stringResource(Res.string.product),
-                Modifier.weight(1f).height(44.dp).then(if (nameDoubt) Modifier.doubtful(colors.pen, measurer.measure(name, printed).size.width.toFloat(), false) else Modifier),
+                modifier.height(tall(44.dp, 28f)).then(if (nameDoubt) Modifier.doubtful(colors.pen, measurer.measure(name, printed).size.width.toFloat(), false).semantics { stateDescription = doubt } else Modifier),
                 hint = if (ghost) stringResource(Res.string.product) else "", hintStyle = letters.written(24f, colors.hint),
                 onAction = nextOnName, wanted = wanted == Focus.Name(id), onWanted = app::focused, onFocus = onFocus,
             )
-            val amountStyle = (if (amountByHand) written else printed).copy(textAlign = TextAlign.End)
-            val amountWidth = with(LocalDensity.current) { measurer.measure(amount, amountStyle, maxLines = 1).size.width.toDp() } + 10.dp
+        }
+        val amountStyle = (if (amountByHand) written else printed).copy(textAlign = TextAlign.End)
+        val amountField = @Composable {
+            val width = with(LocalDensity.current) { measurer.measure(amount, amountStyle, maxLines = 1).size.width.toDp() } + 10.dp
             Field(
-                amount, onAmount, amountStyle, stringResource(Res.string.price),
-                Modifier.width(amountWidth.coerceIn(96.dp, 190.dp)).height(44.dp).then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat(), true) else Modifier),
+                amount, onAmount, amountStyle, if (name.isBlank()) stringResource(Res.string.price) else stringResource(Res.string.price_of, name),
+                Modifier.width(width.coerceIn(grown(96.dp), grown(190.dp))).height(tall(44.dp, 28f))
+                    .then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat(), true).semantics { stateDescription = doubt } else Modifier),
                 editing = editing, hint = if (!ghost || current || alone) app.money.text(0) else "", hintStyle = letters.written(24f, colors.hint).copy(textAlign = TextAlign.End),
                 onAction = nextOnAmount, wanted = wanted == Focus.Amount(id), onWanted = app::focused, onFocus = onFocus,
             )
         }
+        if (bigLetters()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) { nameField(Modifier.fillMaxWidth()); amountField() }
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { nameField(Modifier.weight(1f)); amountField() }
         if (current && !ghost) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
             tools()
             Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 6.dp), 14.5f, action = onDelete)
@@ -235,17 +248,17 @@ private fun EntryRow(
 }
 
 @Composable
-fun Choice(text: String, on: Boolean, label: String, modifier: Modifier = Modifier.size(52.dp, 44.dp), action: () -> Unit) = Box(
-    modifier.tap(label, action = action).background(if (on) colors.button else Color.Transparent, Soft).border(1.5.dp, if (on) colors.button else colors.lightDash, Soft)
-        .semantics { contentDescription = label; selected = on },
+fun Choice(text: String, on: Boolean, modifier: Modifier = Modifier.size(grown(52.dp), tall(44.dp, 21f)), label: String? = null, several: Boolean = false, action: () -> Unit) = Box(
+    modifier.tap(label, if (several) Role.Checkbox else Role.RadioButton, action = action).background(if (on) colors.button else Color.Transparent, Soft).border(1.5.dp, if (on) colors.button else colors.lightDash, Soft)
+        .semantics { if (several) toggleableState = ToggleableState(on) else selected = on },
     Alignment.Center,
-) { Say(text, size = 16f, color = if (on) Color.White else colors.ink, weight = FontWeight.Medium, lines = 1) }
+) { Say(text, if (label != null) Modifier.clearAndSetSemantics { } else Modifier, 16f, color = if (on) Color.White else colors.ink, weight = FontWeight.Medium, lines = 1) }
 
 /** The part of the photo where a line was read. */
 @Composable
 private fun PhotoPiece(photo: ImageBitmap?, area: Area, modifier: Modifier) {
     if (photo == null) return Spacer(modifier)
-    val label = stringResource(Res.string.see_photo)
+    val label = stringResource(Res.string.in_photo)
     Canvas(modifier.height(38.dp).clip(Soft).background(Color(0xFFECE8DD)).semantics { contentDescription = label }) {
         val tall = (area.bottom - area.top) * photo.height
         val top = (area.top * photo.height - tall * 0.25f).coerceAtLeast(0f)
@@ -282,7 +295,7 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
             val focus = LocalFocusManager.current
             Field(
                 money.text(read), app::readTotal, LocalLetters.current.printed(15f, if (editingTotal) colors.pen else colors.ink).copy(textAlign = TextAlign.End), stringResource(Res.string.on_receipt),
-                Modifier.width(120.dp).height(if (keyboard) 40.dp else 44.dp).then(if (editingTotal) Modifier.solidLine(colors.pen) else Modifier), editing = { money.plain(read) },
+                Modifier.width(grown(120.dp)).height(tall(if (keyboard) 40.dp else 44.dp, 20f)).then(if (editingTotal) Modifier.solidLine(colors.pen) else Modifier), editing = { money.plain(read) },
                 action = ImeAction.Done, onAction = { focus.clearFocus() },
                 wanted = app.state.focus == Focus.ReadTotal, onWanted = app::focused, onFocus = { editingTotal = it; onTotal(it) },
             )
@@ -291,13 +304,12 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
         if (keyboard) {
             // With the keyboard there is only room for what changes while writing.
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Printed("$label ${money.text(bill.total)}", Modifier.weight(1f), 16f, bold = true, lines = 1)
+                if (note.isEmpty() || !bigLetters()) Printed("$label ${money.text(bill.total)}", Modifier.weight(1f), 16f, bold = true, lines = 1)
                 if (note.isNotEmpty()) Written(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 22f)
             }
             return@Footer
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = if (bill.balanced) 8.dp else 0.dp).padding(end = if (bill.balanced) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Printed(label, Modifier.weight(1f), 19f, bold = true)
+        TotalRow(label, Modifier.padding(vertical = if (bill.balanced) 8.dp else 0.dp).padding(end = if (bill.balanced) 18.dp else 0.dp)) {
             Amount(money.text(bill.total), if (bill.balanced) Modifier.circled(colors.pen, 1, 18.dp, 7.dp, 3.dp) { circle.value } else Modifier)
         }
         if (note.isNotEmpty()) Box(
@@ -311,6 +323,14 @@ private fun ReviewFooter(app: App, screen: Screen.Review, bill: Bill, keyboard: 
     }
 }
 
+/** The amount goes below when it does not fit. */
+@Composable
+fun TotalRow(label: String, modifier: Modifier = Modifier, amount: @Composable () -> Unit) =
+    FlowRow(modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Printed(label, size = 19f, bold = true, lines = 1)
+        Box(Modifier.weight(1f), Alignment.CenterEnd) { amount() }
+    }
+
 /** The big amount at the bottom of a receipt. Long ones get smaller. */
 @Composable
 fun Amount(text: String, modifier: Modifier = Modifier) = Printed(text, modifier, when { text.length <= 10 -> 33f; text.length <= 13 -> 27f; else -> 21f }, bold = true, lines = 1)
@@ -318,7 +338,7 @@ fun Amount(text: String, modifier: Modifier = Modifier) = Printed(text, modifier
 @Composable
 private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<Int, ImageBitmap>) {
     val shown = LocalShown.current
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.background(Color(0xFF1A1A1A))) {
+    Box(Modifier.fillMaxSize().appearing(shown).background(Color(0xFF1A1A1A))) {
         platform.WhiteStatusBar()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 60.dp), Arrangement.spacedBy(8.dp)) {
             for ((i, photo) in photos.toList().sortedBy { it.first }) {
@@ -337,7 +357,7 @@ private fun PhotoScreen(app: App, platform: Platform, bill: Bill, photos: Map<In
         Box(
             Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).size(48.dp).tap(stringResource(Res.string.close)) { app.back() }
                 .background(Color(0xAA000000), androidx.compose.foundation.shape.CircleShape), Alignment.Center,
-        ) { Drawing(Icon.CLOSE, color = Color.White, label = stringResource(Res.string.close)) }
+        ) { Drawing(Icon.CLOSE, color = Color.White) }
         if (bill.lines.any { it.area != null }) Say(
             stringResource(Res.string.photo_tap), Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)
                 .background(Color(0xCC000000), Soft).padding(horizontal = 14.dp, vertical = 8.dp), 14f, Color.White, FontWeight.Medium,

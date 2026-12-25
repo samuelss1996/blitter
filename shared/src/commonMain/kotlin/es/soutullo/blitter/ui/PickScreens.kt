@@ -22,9 +22,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -51,10 +55,13 @@ fun PickScreen(app: App) {
     val pending = remember(bill) { Split(bill).pendingLines.isNotEmpty() }
     // Each person starts at the top of the list.
     key(person.id) {
+        val title = if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, person.name)
         Page(
+            title,
             header = {
-                TopBar(app, if (screen.amending) stringResource(Res.string.correct) else stringResource(Res.string.turn, screen.index + 1, bill.people.size))
-                Title(if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, person.name))
+                if (screen.amending) TopBar(app, stringResource(Res.string.correct))
+                else TopBar(app, stringResource(Res.string.turn, screen.index + 1, bill.people.size), stringResource(Res.string.turn_spoken, screen.index + 1, bill.people.size))
+                Title(title)
             },
             footer = {
                 Footer(app) {
@@ -81,8 +88,8 @@ fun PickScreen(app: App) {
                         Modifier.padding(top = 8.dp, bottom = 16.dp).padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 10.dp),
                         Arrangement.spacedBy(6.dp),
                     ) {
-                        for (c in bill.charges) Row { Printed(app.label(c), Modifier.weight(1f), color = colors.faded); Printed(app.money.text(c.amount), color = colors.faded) }
-                        Row { Printed(stringResource(Res.string.total), Modifier.weight(1f)); Printed(app.money.text(bill.total), bold = true) }
+                        for (c in bill.charges) Row(Modifier.semantics(mergeDescendants = true) { }) { Printed(app.label(c), Modifier.weight(1f), color = colors.faded); Printed(app.money.text(c.amount), color = colors.faded) }
+                        Row(Modifier.semantics(mergeDescendants = true) { }) { Printed(stringResource(Res.string.total), Modifier.weight(1f)); Printed(app.money.text(bill.total), bold = true) }
                     }
                 }
             }
@@ -95,14 +102,17 @@ private fun CheckBox(on: Boolean) = Box(Modifier.size(28.dp, 26.dp), Alignment.C
     if (on) Tick() else Box(Modifier.size(18.dp).border(1.5.dp, colors.box))
 }
 
+private fun HapticFeedback.marked(on: Boolean) = performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+
 /** Everything, or the same as someone before. */
 @Composable
 private fun QuickLine(app: App, bill: Bill, person: Int) = Row(
     Modifier.padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash), Arrangement.SpaceBetween, Alignment.CenterVertically,
 ) {
     val all = app.hasAll(person)
+    val feel = LocalHapticFeedback.current
     Row(
-        Modifier.tap(role = Role.Checkbox) { app.toggleAll() }.heightIn(min = 48.dp).semantics { toggleableState = if (all) ToggleableState.On else ToggleableState.Off }.padding(end = 24.dp),
+        Modifier.tap(role = Role.Checkbox) { feel.marked(!all); app.toggleAll() }.heightIn(min = 48.dp).semantics { toggleableState = ToggleableState(all) }.padding(end = 24.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) { CheckBox(all); Say(stringResource(Res.string.everything), weight = FontWeight.SemiBold) }
     val previous = app.previous
@@ -115,31 +125,36 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
     val mine = shares[person] ?: 0
     val on = mine > 0
     val help = whoElse(bill, line, person, mine)
-    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.padding(horizontal = 8.dp)) {
+    val feel = LocalHapticFeedback.current
+    val big = bigLetters()
+    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { feel.marked(!on); app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
-            Printed(line.name, Modifier.padding(start = 9.dp).weight(1f), bold = on, lines = 2)
+            Column(Modifier.padding(start = 9.dp).weight(1f)) {
+                Printed(line.name, bold = on, lines = 2)
+                if (big) Printed(app.money.text(line.amount), color = colors.faded, lines = 1)
+            }
             if (on) Shares(app, line, mine)
             // Always in the same place, whatever there is to its left.
-            Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
+            if (!big) Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
         }
-        if (help.isNotEmpty()) Say(help, Modifier.offset(y = (-9).dp).padding(start = 37.dp), 13.5f, colors.faded, lines = 1)
+        if (help.isNotEmpty()) Say(help, Modifier.offset(y = if (big) 0.dp else (-9).dp).padding(start = 37.dp), 13.5f, colors.faded, lines = if (big) 2 else 1)
     }
 }
 
 /** A plus. With more than one share, also a minus and the number between them, without moving the plus. */
 @Composable
 private fun Shares(app: App, line: Line, mine: Int) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val shares = pluralStringResource(Res.plurals.shares, mine, mine)
     if (mine > 1) {
-        Step(Icon.MINUS, stringResource(Res.string.fewer, line.name)) { app.moreShares(line.id, -1) }
-        val label = pluralStringResource(Res.plurals.shares, mine, mine)
-        Written("$mine", Modifier.widthIn(min = 20.dp).semantics { contentDescription = label }, 27f, align = TextAlign.Center)
+        Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares) { app.moreShares(line.id, -1) }
+        Written("$mine", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
     }
-    Step(Icon.PLUS, stringResource(Res.string.more, line.name)) { app.moreShares(line.id, 1) }
+    Step(Icon.PLUS, stringResource(Res.string.more, line.name), shares) { app.moreShares(line.id, 1) }
 }
 
 @Composable
-private fun Step(icon: Icon, label: String, action: () -> Unit) = Box(Modifier.size(42.dp, 46.dp).tap(label, action = action).semantics { contentDescription = label }, Alignment.Center) {
+private fun Step(icon: Icon, label: String, shares: String, action: () -> Unit) = Box(Modifier.size(42.dp, 46.dp).tap(label, action = action).semantics { stateDescription = shares }, Alignment.Center) {
     Box(Modifier.size(23.dp).border(1.5.dp, colors.pen, CircleShape), Alignment.Center) { Drawing(icon, size = 19.dp, color = colors.pen) }
 }
 
@@ -166,10 +181,12 @@ private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int): String {
 fun RestScreen(app: App) {
     val bill = app.state.bill ?: return
     val pending = remember(bill) { Split(bill).pendingLines }
+    val title = stringResource(Res.string.rest_title)
     Page(
+        title,
         header = {
             TopBar(app, stringResource(Res.string.last_step))
-            Title(stringResource(Res.string.rest_title), Modifier.padding(bottom = 0.dp))
+            Title(title, Modifier.padding(bottom = 0.dp))
             Say(stringResource(Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
         },
         footer = {
@@ -180,10 +197,11 @@ fun RestScreen(app: App) {
                 val line = (overlay as? Overlay.WhoTook)?.let { seen.state.bill?.line(it.line) }
                 if (line != null) Sheet(stringResource(Res.string.whose, line.product), { seen.show(null) }) {
                     val chosen = line.rest.orEmpty()
-                    Choice(stringResource(Res.string.among_all), chosen.isEmpty(), stringResource(Res.string.among_all), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { seen.giveTo(line.id, null) }
-                    for (row in bill.people.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        for (p in row) Choice(p.name, p.id in chosen, p.name, Modifier.weight(1f).heightIn(min = 48.dp)) { seen.giveTo(line.id, p.id) }
-                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+                    val columns = if (bigLetters()) 2 else 3
+                    Choice(stringResource(Res.string.among_all), chosen.isEmpty(), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { seen.giveTo(line.id, null) }
+                    for (row in bill.people.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        for (p in row) Choice(p.name, p.id in chosen, Modifier.weight(1f).heightIn(min = 48.dp), several = true) { seen.giveTo(line.id, p.id) }
+                        repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                     }
                     MainButton(stringResource(Res.string.done)) { seen.show(null) }
                 }
@@ -192,10 +210,12 @@ fun RestScreen(app: App) {
     ) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 6.dp)) {
             items(pending, key = { it.id }) { line ->
+                val names = bill.people.filter { it.id in line.rest.orEmpty() }.map { it.name }
+                val who = if (names.isEmpty()) stringResource(Res.string.among_all) else joined(names)
+                val big = bigLetters()
                 Row(Modifier.fillMaxWidth().tap { app.show(Overlay.WhoTook(line.id)) }.heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Printed(line.name, lines = 2); Printed(app.money.text(line.amount), size = 12.5f, color = colors.faded) }
-                    val names = bill.people.filter { it.id in line.rest.orEmpty() }.map { it.name }
-                    Say(if (names.isEmpty()) stringResource(Res.string.among_all) else joined(names), Modifier.widthIn(max = 170.dp).padding(start = 10.dp), 14.5f, colors.pen, FontWeight.SemiBold, lines = 1)
+                    Column(Modifier.weight(1f)) { Printed(line.name, lines = 2); Printed(app.money.text(line.amount), size = 12.5f, color = colors.faded); if (big) Say(who, size = 14.5f, color = colors.pen, weight = FontWeight.SemiBold, lines = 2) }
+                    if (!big) Say(who, Modifier.widthIn(max = 170.dp).padding(start = 10.dp), 14.5f, colors.pen, FontWeight.SemiBold, lines = 1)
                     Box(Modifier.width(18.dp)) { Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
                 }
             }

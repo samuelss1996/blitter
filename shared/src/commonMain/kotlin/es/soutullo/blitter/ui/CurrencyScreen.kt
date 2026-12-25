@@ -50,6 +50,7 @@ fun CurrencyScreen(app: App, platform: Platform) {
     val focus = LocalFocusManager.current
     val letters = LocalLetters.current
     Page(
+        stringResource(Res.string.currency),
         header = {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 18.dp, top = 8.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
@@ -58,7 +59,7 @@ fun CurrencyScreen(app: App, platform: Platform) {
             Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().solidLine(colors.lightDash), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Drawing(Icon.SEARCH, size = 20.dp, color = colors.faded)
                 Field(
-                    query, { query = it }, letters.plain(16.5f, colors.ink), stringResource(Res.string.search_currency), Modifier.weight(1f).height(48.dp),
+                    query, { query = it }, letters.plain(16.5f, colors.ink), stringResource(Res.string.search_currency), Modifier.weight(1f).height(tall(48.dp, 22f)),
                     hint = stringResource(Res.string.search_currency), hintStyle = letters.plain(16.5f, colors.hint), action = ImeAction.Search, onAction = { focus.clearFocus() },
                 )
             }

@@ -213,6 +213,9 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         }
     }
 
+    /** A photo from another app or from the gallery. */
+    suspend fun open(uri: Uri): Photo? = withContext(Dispatchers.IO) { files.open(uri) }?.let { readAndSave(it) }
+
     @Composable
     override fun gallery(onPhoto: (Photo?) -> Unit, onStart: () -> Unit): () -> Unit {
         val scope = rememberCoroutineScope()
@@ -220,10 +223,7 @@ class AndroidCamera(private val files: PhotoFiles, private val reader: TextReade
         val launcher = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
             if (uri != null) {
                 onStart()
-                scope.launch {
-                    val bitmap = withContext(Dispatchers.IO) { files.open(uri) }
-                    nowPhoto(bitmap?.let { readAndSave(it) })
-                }
+                scope.launch { nowPhoto(open(uri)) }
             }
         }
         return { launcher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }

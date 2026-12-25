@@ -39,6 +39,7 @@ kotlin {
             implementation(libs.coroutines.android)
             implementation(libs.exifinterface)
             implementation(libs.mlkit.text)
+            implementation(libs.play.review)
             implementation(libs.sqlite.framework)
         }
         commonTest.dependencies { implementation(kotlin("test")) }

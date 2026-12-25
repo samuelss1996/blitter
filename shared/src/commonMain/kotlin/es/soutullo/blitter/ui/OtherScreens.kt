@@ -2,7 +2,6 @@ package es.soutullo.blitter.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,6 +49,7 @@ fun AdScreen(app: App, platform: Platform) {
     LaunchedEffect(seconds) { if (seconds > 0) { delay(1000); app.adSecond() } }
     LaunchedEffect(platform.shop.adsRemoved) { if (platform.shop.adsRemoved) app.adsGone() }
     Page(
+        stringResource(Res.string.ad_help),
         header = { TopBar(app) },
         footer = {
             Footer(app, line = false) {
@@ -89,6 +89,7 @@ fun SettingsScreen(app: App, platform: Platform) {
     val shop = platform.shop
     LaunchedEffect(Unit) { shop.refresh() }
     Page(
+        stringResource(Res.string.settings),
         header = {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 18.dp, top = 8.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 IconButton(Icon.BACK, stringResource(Res.string.back)) { app.back() }
@@ -101,6 +102,11 @@ fun SettingsScreen(app: App, platform: Platform) {
                     Overlay.RemoveAds -> ShopSheet(seen, platform)
                     Overlay.Theme -> Sheet(stringResource(Res.string.theme), { seen.show(null) }, ticket = false) {
                         Column { for (t in Theme.entries) ThemeOption(t, seen.state.settings.theme == t) { seen.theme(t) } }
+                        Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
+                    }
+                    Overlay.NoMail -> Sheet(stringResource(Res.string.no_mail_title), { seen.show(null) }, ticket = false) {
+                        Say(stringResource(Res.string.no_mail_help, platform.developerMail), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                        MainButton(stringResource(Res.string.copy_address)) { platform.copy(platform.developerMail); seen.show(null) }
                         Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
                     }
                     Overlay.EraseAll -> Sheet(stringResource(Res.string.erase_title), { seen.show(null) }, ticket = false) {
@@ -120,7 +126,7 @@ fun SettingsScreen(app: App, platform: Platform) {
             Option(stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
             if (shop.adsRemoved) Option(stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
             else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
-            Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { platform.writeToDeveloper() }
+            Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
             if (platform.hasPrivacyPolicy) Option(stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
             if (s.bills.isNotEmpty()) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
             Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
@@ -145,7 +151,7 @@ private fun DefaultTip(app: App) {
         }
         Field(
             app.percent(tip), app::defaultTip, LocalLetters.current.plain(17f, colors.pen, FontWeight.SemiBold).copy(textAlign = TextAlign.End), stringResource(Res.string.default_tip),
-            Modifier.width(76.dp).height(48.dp).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
+            Modifier.width(grown(76.dp)).height(tall(48.dp, 22f)).then(if (on) Modifier.solidLine(colors.pen, 2.dp) else Modifier), editing = { if (tip > 0) percentText(tip, app.money.decimal) else "" },
             action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = { on = it },
         )
     }

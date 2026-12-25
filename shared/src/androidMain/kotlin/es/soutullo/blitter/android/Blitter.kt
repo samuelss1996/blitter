@@ -1,6 +1,7 @@
 package es.soutullo.blitter.android
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,14 +29,15 @@ import es.soutullo.blitter.res.word_tax
 import es.soutullo.blitter.ui.BlitterUi
 import es.soutullo.blitter.ui.Dark
 import es.soutullo.blitter.ui.Light
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
-import java.util.concurrent.Executors
 
 /** The app and its data. There is one for the whole process, so turning the phone does not lose anything. */
 class Blitter(private val context: Context, version: String, adUnit: String, logReadings: Boolean) {
@@ -44,6 +46,7 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var store: Store
     private var started = false
+    private val loaded = Job()
     private var ready by mutableStateOf(false)
 
     private val app = App(
@@ -52,6 +55,7 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
             scope.launch(disk) { runCatching { store.save(bills, deleted, recents) }.onFailure { Log.e(TAG, "Could not save", it) } }
         },
         saveSettings = platform::saveSettings,
+        askForReview = platform::askForReview,
         erased = { scope.launch(disk) { context.deleteDatabase(OLD_BILLS); platform.photos.deleteAll() } },
     )
 
@@ -68,6 +72,7 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
             }
             app.load(bills, recents, platform.loadSettings(), openBill)
             ready = true
+            loaded.complete()
             withContext(disk) { platform.photos.deleteAllBut(bills.flatMapTo(mutableSetOf()) { it.photos }) }
             platform.shop.refresh()
         }
@@ -103,6 +108,15 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
             }
             if (ready) BlitterUi(app, platform)
             else Box(Modifier.fillMaxSize().background(if (dark) Dark.desk else Light.desk))
+        }
+    }
+
+    /** Another app shares the photo of a receipt. */
+    fun receive(photo: Uri) {
+        scope.launch {
+            loaded.join()
+            app.photoComing()
+            app.photoGiven(platform.camera.open(photo))
         }
     }
 

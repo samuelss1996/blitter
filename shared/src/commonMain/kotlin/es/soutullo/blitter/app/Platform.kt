@@ -29,7 +29,10 @@ interface Platform {
     fun saveSettings(settings: Settings)
 
     fun share(image: ImageBitmap, title: String)
-    fun writeToDeveloper()
+    /** False if there is no mail app. */
+    fun writeToDeveloper(): Boolean
+    val developerMail: String
+    fun copy(text: String)
     fun openPrivacyPolicy()
     val hasPrivacyPolicy: Boolean
 

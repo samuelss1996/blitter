@@ -3,6 +3,7 @@ package es.soutullo.blitter.android
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -27,11 +28,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.google.android.play.core.review.ReviewManagerFactory
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Settings
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.model.Money
-import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -43,6 +44,7 @@ import java.util.Calendar
 import java.util.Currency
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 class AndroidPlatform(private val context: Context, override val version: String, private val adUnit: String, logReadings: Boolean) : Platform {
     private var currentActivity = WeakReference<Activity>(null)
@@ -118,10 +120,10 @@ class AndroidPlatform(private val context: Context, override val version: String
         val tip = if (preferences.contains(TIP)) preferences.getInt(TIP, 0)
         // Versions 1 and 2 kept a whole percentage.
         else runCatching { preferences.getInt(OLD_TIP, 0) * 100 }.getOrDefault(0)
-        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null))
+        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null), preferences.getInt(FINISHED, 0))
     }
 
-    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).apply()
+    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).putInt(FINISHED, settings.finished).apply()
 
     // Other apps
 
@@ -141,12 +143,29 @@ class AndroidPlatform(private val context: Context, override val version: String
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
-    override fun writeToDeveloper() = start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$DEVELOPER?subject=" + Uri.encode("Blitter $version"))))
-    override val hasPrivacyPolicy = PRIVACY.isNotEmpty()
-    override fun openPrivacyPolicy() = start(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY)))
+    override val developerMail = DEVELOPER
+    override fun writeToDeveloper(): Boolean {
+        val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$DEVELOPER?subject=" + Uri.encode("Blitter $version")))
+        // Android itself may answer, only to say that there is nothing.
+        val someone = context.packageManager.resolveActivity(mail, 0)?.activityInfo?.packageName
+        return someone != null && someone != NO_APP && start(mail)
+    }
 
-    private fun start(intent: Intent) {
-        try { (activity ?: context).startActivity(if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent) } catch (_: ActivityNotFoundException) { }
+    override fun copy(text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(text, text))
+    override val hasPrivacyPolicy = PRIVACY.isNotEmpty()
+    override fun openPrivacyPolicy() { start(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY))) }
+
+    private fun start(intent: Intent) = try {
+        (activity ?: context).startActivity(if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent)
+        true
+    } catch (_: ActivityNotFoundException) { false }
+
+    /** Google Play decides whether to show it. */
+    fun askForReview() {
+        val now = activity ?: return
+        val reviews = ReviewManagerFactory.create(now)
+        reviews.requestReviewFlow().addOnSuccessListener { if (!now.isFinishing) reviews.launchReviewFlow(now, it) }
+            .addOnFailureListener { Log.w("Blitter", "Could not ask for a review", it) }
     }
 
     // Compose
@@ -175,6 +194,8 @@ class AndroidPlatform(private val context: Context, override val version: String
         const val OLD_TIP = "preference_default_tip_percent"
         const val THEME = "theme"
         const val CURRENCY = "currency"
+        const val FINISHED = "finished_bills"
+        const val NO_APP = "com.android.fallback"
         val RIGHT_TO_LEFT = setOf(CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC)
         const val DEVELOPER = "samuelsoutullosobral@gmail.com"
         const val PRIVACY = ""
