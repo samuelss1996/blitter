@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import com.google.android.play.core.review.ReviewManagerFactory
@@ -135,10 +136,11 @@ class AndroidPlatform(private val context: Context, override val version: String
         val tip = if (preferences.contains(TIP)) preferences.getInt(TIP, 0)
         // Versions 1 and 2 kept a whole percentage.
         else runCatching { preferences.getInt(OLD_TIP, 0) * 100 }.getOrDefault(0)
-        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null), preferences.getInt(FINISHED, 0))
+        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null), preferences.getInt(FINISHED, 0), preferences.getBoolean(VIBRATION, true))
     }
 
-    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).putInt(FINISHED, settings.finished).apply()
+    override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).putInt(FINISHED, settings.finished)
+        .putBoolean(VIBRATION, settings.vibration).apply()
 
     // Other apps
 
@@ -196,6 +198,9 @@ class AndroidPlatform(private val context: Context, override val version: String
         }
         action()
     }
+    private val vibrations = Vibrations(context)
+    override val canVibrate get() = vibrations.possible
+    override fun vibrate(type: HapticFeedbackType) = vibrations.play(type)
     var whiteStatusBar by mutableStateOf(false)
         private set
     @Composable override fun WhiteStatusBar() = DisposableEffect(Unit) { whiteStatusBar = true; onDispose { whiteStatusBar = false } }
@@ -210,6 +215,7 @@ class AndroidPlatform(private val context: Context, override val version: String
         const val THEME = "theme"
         const val CURRENCY = "currency"
         const val FINISHED = "finished_bills"
+        const val VIBRATION = "vibration"
         const val NO_APP = "com.android.fallback"
         val RIGHT_TO_LEFT = setOf(CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC)
         const val DEVELOPER = "samuelsoutullosobral@gmail.com"

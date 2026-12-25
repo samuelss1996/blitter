@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
@@ -44,7 +45,9 @@ import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 
 private const val MOVE = 320
-private const val APPEAR = 220
+const val APPEAR = 220
+/** What a ticket needs to disappear. */
+const val LEAVE = 260
 /** What is left when the finger leaves. */
 private const val END = 200
 private val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -100,13 +103,23 @@ fun Pages(app: App, platform: Platform, page: @Composable (App) -> Unit) {
     /** The last one, which also says how the page ends its way when the finger leaves. */
     var dragged by remember { mutableStateOf<Drag?>(null) }
     fun Drag.isNow() = app.state.screen.place == from.screen.place && app.state.overlay == from.overlay
+    val writing = LocalWriting.current
+    val focus = LocalFocusManager.current
+    /** The first time it only leaves the text that was being written. */
+    var finishing by remember { mutableStateOf(false) }
     platform.OnBack(
-        app.canGoBack,
+        app.canGoBack || writing.now,
         onMove = { part, fromRight ->
-            if (!still) (drag ?: Drag(app.state, app.beforeThis(), fromRight).also { drag = it; dragged = it }).part = part
+            if (writing.now) finishing = true
+            if (!still && !finishing) (drag ?: Drag(app.state, app.beforeThis(), fromRight).also { drag = it; dragged = it }).part = part
         },
-        onCancel = { drag = null },
+        onCancel = { drag = null; finishing = false },
     ) {
+        if (finishing || writing.now) {
+            finishing = false
+            focus.clearFocus()
+            return@OnBack
+        }
         // Something may have changed while the finger was moving: that is not what the user wanted to leave.
         val stays = drag?.isNow() == false
         drag = null

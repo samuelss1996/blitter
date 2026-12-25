@@ -100,7 +100,7 @@ data class Bill(
     val isEmpty get() = lines.isEmpty() && charges.isEmpty()
 
     /** Nothing in it, or only what was read: nothing of what the user did would be lost with it. */
-    val isUntouched get() = isEmpty || source == Source.PHOTO && people.isEmpty() && lines.none { it.nameByHand || it.amountByHand } && charges.none { it.nameByHand || it.amountByHand }
+    val isUntouched get() = isEmpty || source == Source.PHOTO && people.all { it.isMe } && lines.none { it.everyone || it.shares.isNotEmpty() } && lines.none { it.nameByHand || it.amountByHand } && charges.none { it.nameByHand || it.amountByHand }
     val chargesTotal get() = charges.sumOf { it.amount }
     val total get() = productsTotal + chargesTotal
     val hasService get() = charges.any { it.kind == ChargeKind.SERVICE && it.amount > 0 }

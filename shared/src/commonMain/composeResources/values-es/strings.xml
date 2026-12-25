@@ -35,6 +35,8 @@
     <string name="missing_check">Sin repartir</string>
     <string name="missing_amount">Faltan %1$s</string>
     <string name="leave_selection">Salir de la selección</string>
+    <string name="select_all">Todas</string>
+    <string name="select_none">Ninguna</string>
     <string name="light">Luz</string>
     <string name="gallery">Galería</string>
     <string name="by_hand">A mano</string>
@@ -175,13 +177,16 @@
     <string name="theme_system">Como el móvil</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
-    <string name="contact">Escríbeme</string>
+    <string name="vibration">Vibración</string>
+    <string name="vibration_help">Al marcar, al seleccionar y al leer un ticket</string>
+    <string name="contact">Contacto</string>
     <string name="contact_help">Fallos, ideas o dudas</string>
     <string name="privacy">Política de privacidad</string>
-    <string name="erase">Borrar todas las cuentas</string>
-    <string name="erase_help">También los nombres recientes</string>
+    <string name="erase">Borrar datos de la app</string>
+    <string name="erase_help">Incluye todas las cuentas y nombres recientes</string>
     <string name="erase_title">¿Borrar todo?</string>
     <string name="erase_all">Borrar todo</string>
+    <string name="erase_message">Se borran todas las cuentas y los nombres recientes. No se puede deshacer.</string>
 
     <string name="no_mail_title">No hay app de correo</string>
     <string name="no_mail_help">Escríbeme desde donde quieras a %1$s</string>
@@ -210,9 +215,5 @@
     <plurals name="shares">
         <item quantity="one">%1$d parte</item>
         <item quantity="other">%1$d partes</item>
-    </plurals>
-    <plurals name="erase_message">
-        <item quantity="one">Se borra %1$d cuenta y los nombres recientes. No se puede deshacer.</item>
-        <item quantity="other">Se borran %1$d cuentas y los nombres recientes. No se puede deshacer.</item>
     </plurals>
 </resources>

@@ -36,11 +36,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -91,6 +94,31 @@ import org.jetbrains.compose.resources.stringResource
 val Soft = RoundedCornerShape(4.dp)
 
 @Composable fun keyboardOpen() = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+/** Whether there is a text with the cursor, in the whole app. */
+class Writing {
+    private var field by mutableStateOf<Any?>(null)
+    val now get() = field != null
+    fun start(new: Any) { field = new }
+    fun end(old: Any) { if (field === old) field = null }
+}
+
+val LocalWriting = staticCompositionLocalOf { Writing() }
+
+/** Closing the keyboard is finishing. The system may close it alone, and the cursor would stay there. */
+@Composable
+fun WritingEndsWithKeyboard() {
+    val writing = LocalWriting.current
+    val focus = LocalFocusManager.current
+    val window = LocalWindowInfo.current
+    val open = keyboardOpen()
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        // Not when going to another app, which also closes it.
+        if (!open && opened && writing.now && window.isWindowFocused) focus.clearFocus()
+        opened = open
+    }
+}
 
 /** A phone on its side: there is no height for everything, one thing over another. */
 @Composable
@@ -310,6 +338,8 @@ fun Field(
     var focused by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
+    val writing = LocalWriting.current
+    DisposableEffect(Unit) { onDispose { writing.end(requester) } }
     if (!focused || editing == null) if (value.text != text) value = TextFieldValue(text, TextRange(text.length))
     LaunchedEffect(wanted) { if (wanted) { delay(60); requester.requestFocus(); onWanted() } }
     LaunchedEffect(selecting) { if (selecting) { delay(350); selecting = false } }
@@ -326,6 +356,7 @@ fun Field(
         modifier.focusRequester(requester).onFocusChanged {
             if (it.isFocused != focused) {
                 focused = it.isFocused
+                if (focused) writing.start(requester) else writing.end(requester)
                 if (editing != null) {
                     val now = if (focused) editing() else text
                     value = TextFieldValue(now, if (focused) TextRange(0, now.length) else TextRange.Zero)

@@ -52,7 +52,7 @@ sealed interface Overlay {
 enum class Theme { SYSTEM, LIGHT, DARK }
 
 /** Without [currency], the one of the country of the phone. [finished]: how many bills were made until the end. */
-data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null, val finished: Int = 0)
+data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null, val finished: Int = 0, val vibration: Boolean = true)
 
 /** Messages that can be undone. */
 sealed interface Message {

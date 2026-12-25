@@ -1,5 +1,10 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +24,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
@@ -68,17 +78,36 @@ fun HomeScreen(app: App, platform: Platform) {
         },
     ) {
         val found = app.foundBills
-        when {
-            empty -> Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
-            found.isEmpty() -> Say(stringResource(Res.string.search_none), Modifier.fillMaxWidth().padding(40.dp), color = colors.faded, align = TextAlign.Center)
-            else -> LazyVerticalGrid(
+        val grid = rememberLazyGridState()
+        // What is found starts from the top, and so does the list after it.
+        var searched by remember { mutableStateOf(s.query) }
+        if (searched != s.query) { searched = s.query; grid.requestScrollToItem(0) }
+        val held = rememberHeld(app, grid, SIDE)
+        Box(Modifier.fillMaxSize()) {
+            // Also when there is nothing in it, so the last tickets are seen leaving.
+            LazyVerticalGrid(
                 // Screen readers go to «New bill» before all the tickets.
-                GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize().semantics { isTraversalGroup = true; traversalIndex = 1f },
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 110.dp),
+                GridCells.Adaptive(grown(140.dp)), Modifier.fillMaxSize().selecting(held).semantics { isTraversalGroup = true; traversalIndex = 1f }, grid,
+                contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 12.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b -> BillTicket(app, platform, b, i, Modifier.animateItem()) } }
+            ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b -> BillTicket(app, platform, b, i, Modifier.animateItem()) { held.hold(b.id) } } }
+            if (found.isEmpty()) Box(Modifier.fillMaxSize().afterTickets(app)) {
+                if (empty) Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
+                else Say(stringResource(Res.string.search_none), Modifier.fillMaxWidth().padding(40.dp), color = colors.faded, align = TextAlign.Center)
+            }
         }
     }
+}
+
+private val SIDE = 18.dp
+
+/** What takes the place of the tickets appears once they are gone. The first time there were none. */
+@Composable
+private fun Modifier.afterTickets(app: App): Modifier {
+    val still = LocalStill.current || app.still
+    val shown = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(APPEAR, delayMillis = LEAVE)) }
+    return appearing { shown.value }
 }
 
 @Composable
@@ -88,7 +117,9 @@ private fun HomeBar(app: App, empty: Boolean) {
         when {
             s.selected != null -> {
                 IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
-                Say(pluralStringResource(Res.plurals.chosen, s.selected.size, s.selected.size), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
+                val chosen = pluralStringResource(Res.plurals.chosen, s.selected.size, s.selected.size)
+                Say(if (bigLetters()) "${s.selected.size}" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
+                if (app.foundBills.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
                 Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 10.dp), 16f, enabled = s.selected.isNotEmpty()) { app.deleteSelected() }
             }
             s.query != null -> {
@@ -135,7 +166,7 @@ private fun Modifier.paper(tilt: Float): Modifier {
 private val tilts = floatArrayOf(-1.2f, 0.9f, 0.7f, -0.8f, 1.1f, -0.6f)
 
 @Composable
-private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, modifier: Modifier) {
+private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, modifier: Modifier, onHold: () -> Unit) {
     val choosing = app.state.selected
     val chosen = choosing != null && bill.id in choosing
     val money = remember(bill.currency) { platform.money(bill.currency) }
@@ -144,9 +175,10 @@ private fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, mod
     val day = if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date)
     val status = missing ?: pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)
     val total = money.text(if (bill.step == Step.DONE) split.total else bill.total)
+    val circle = animateFloatAsState(if (chosen) 1f else 0f, if (LocalStill.current) snap() else tween(if (chosen) 260 else 120, easing = LinearEasing))
     Column(
-        modifier.then(if (chosen) Modifier.circled(colors.pen, place) else Modifier).paper(tilts[place % tilts.size])
-            .tap(role = if (choosing != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose), onLong = { app.select(bill.id) }) {
+        modifier.circled(colors.pen, place) { circle.value }.paper(tilts[place % tilts.size])
+            .tap(role = if (choosing != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose), onLong = onHold) {
                 if (choosing != null) app.select(bill.id) else app.open(bill.id)
             }
             // Said whole, even if «New bill» covers part of it.

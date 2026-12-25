@@ -145,7 +145,9 @@ private fun Suggestions(app: App, writing: String, pick: (String) -> Unit) {
 @Composable
 private fun Recent(app: App) {
     val people = app.state.bill?.people.orEmpty()
-    val (last, all) = app.state.recents
+    val all = app.state.recents.all
+    // The user alone is not a group.
+    val last = app.state.recents.last.takeIf { it.any { name -> name != app.words.me } }.orEmpty()
     val others = all.filter { it !in last }
     if (last.isNotEmpty()) {
         Heading(stringResource(Res.string.last_time)) {

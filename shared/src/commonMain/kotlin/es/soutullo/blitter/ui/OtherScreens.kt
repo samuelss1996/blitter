@@ -1,7 +1,12 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,14 +29,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Overlay
@@ -40,7 +52,6 @@ import es.soutullo.blitter.model.Money
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -110,8 +121,7 @@ fun SettingsScreen(app: App, platform: Platform) {
                         Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
                     }
                     Overlay.EraseAll -> Sheet(stringResource(Res.string.erase_title), { seen.show(null) }, ticket = false) {
-                        val count = seen.state.bills.size
-                        Say(pluralStringResource(Res.plurals.erase_message, count, count), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+                        Say(stringResource(Res.string.erase_message), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
                         MainButton(stringResource(Res.string.erase_all)) { seen.eraseAll() }
                         Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
                     }
@@ -124,11 +134,12 @@ fun SettingsScreen(app: App, platform: Platform) {
             DefaultTip(app)
             Option(stringResource(Res.string.currency), (if (s.settings.currency == null) stringResource(Res.string.currency_system) else currencyName(platform, app.usualMoney)) + " (${app.usualMoney.symbol})") { app.chooseCurrency() }
             Option(stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) }
+            if (platform.canVibrate) Vibration(s.settings.vibration, app::vibration)
             if (shop.adsRemoved) Option(stringResource(Res.string.support), stringResource(Res.string.support_summary)) { app.show(Overlay.RemoveAds) }
             else Option(stringResource(Res.string.remove_ads), stringResource(Res.string.remove_ads_summary)) { app.show(Overlay.RemoveAds) }
             Option(stringResource(Res.string.contact), stringResource(Res.string.contact_help)) { if (!platform.writeToDeveloper()) app.show(Overlay.NoMail) }
             if (platform.hasPrivacyPolicy) Option(stringResource(Res.string.privacy)) { platform.openPrivacyPolicy() }
-            if (s.bills.isNotEmpty()) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
+            if (app.hasData) Option(stringResource(Res.string.erase), stringResource(Res.string.erase_help)) { app.show(Overlay.EraseAll) }
             Say("Blitter ${platform.version}", Modifier.fillMaxWidth().padding(vertical = 22.dp), 14f, colors.faded, align = TextAlign.Center)
         }
     }
@@ -163,6 +174,31 @@ private fun DefaultTip(app: App) {
 private fun Option(name: String, help: String = "", action: () -> Unit) = Column(
     Modifier.fillMaxWidth().tap(action = action).line().heightIn(min = 68.dp).padding(vertical = 10.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
 ) { Say(name, size = 16.5f, weight = FontWeight.SemiBold); if (help.isNotEmpty()) Say(help, size = 14f, color = colors.faded) }
+
+/** It can be felt when turning it on. */
+@Composable
+private fun Vibration(on: Boolean, change: (Boolean) -> Unit) {
+    val feel = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth().tap(role = Role.Switch) { change(!on); feel.performHapticFeedback(HapticFeedbackType.ToggleOn) }.semantics { toggleableState = ToggleableState(on) }
+            .line().heightIn(min = 68.dp).padding(vertical = 10.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Say(stringResource(Res.string.vibration), size = 16.5f, weight = FontWeight.SemiBold)
+            Say(stringResource(Res.string.vibration_help), size = 14f, color = colors.faded)
+        }
+        Switch(on)
+    }
+}
+
+@Composable
+private fun Switch(on: Boolean) {
+    val place by animateDpAsState(if (on) 20.dp else 0.dp, if (LocalStill.current) snap() else tween(140))
+    Box(Modifier.size(46.dp, 26.dp).background(if (on) colors.pen else colors.faded, CircleShape).padding(3.dp)) {
+        Box(Modifier.offset { IntOffset(place.roundToPx(), 0) }.size(20.dp).background(colors.paper, CircleShape))
+    }
+}
 
 @Composable
 private fun ThemeOption(theme: Theme, on: Boolean, action: () -> Unit) = Row(
