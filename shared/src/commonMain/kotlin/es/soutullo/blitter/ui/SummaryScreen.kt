@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
@@ -53,7 +56,6 @@ import es.soutullo.blitter.model.Source
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** "Tip 10%", or only "Tip" if it is a fixed amount. */
@@ -70,13 +72,14 @@ fun SummaryScreen(app: App, platform: Platform) {
     Page(
         stringResource(Res.string.bill_title),
         header = {
-            TopBar(app, pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)) {
+            val date = "${platform.dayAndMonth(bill.date)} · ${platform.time(bill.date)}"
+            val big = bigLetters()
+            TopBar(app, if (big) "" else date, side = 100.dp) {
                 IconButton(Icon.ADD_PERSON, stringResource(Res.string.add_person), color = colors.pen) { app.addPerson() }
                 IconButton(Icon.MORE, stringResource(Res.string.more_options), color = colors.pen) { app.show(Overlay.Menu) }
             }
-            Printed(stringResource(Res.string.bill_title), Modifier.fillMaxWidth().semantics { heading() }, 22f, align = TextAlign.Center, bold = true)
             BillName(app, bill)
-            Printed("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", Modifier.fillMaxWidth().padding(bottom = 12.dp), 12f, colors.faded, align = TextAlign.Center)
+            if (big) Printed(date, Modifier.fillMaxWidth().padding(bottom = 12.dp), 12f, colors.faded, align = TextAlign.Center)
         },
         footer = {
             Footer(app) {
@@ -122,18 +125,32 @@ fun SummaryScreen(app: App, platform: Platform) {
     }
 }
 
+/** The title of the page, which can be changed. A long one has smaller letters. */
 @Composable
 private fun BillName(app: App, bill: Bill) {
     val focus = LocalFocusManager.current
     var on by remember { mutableStateOf(false) }
     val letters = LocalLetters.current
-    Field(
-        bill.name, app::renameBill, letters.printed(14f, if (on) colors.pen else colors.ink).copy(textAlign = TextAlign.Center), stringResource(Res.string.bill_name),
-        Modifier.padding(horizontal = 28.dp).fillMaxWidth().height(tall(38.dp, 30f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier),
-        action = ImeAction.Done, onAction = { focus.clearFocus() }, wanted = app.state.focus == Focus.BillName, onWanted = app::focused,
-        onFocus = { on = it; if (!it) app.tidyReview() },
-    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+        // The cursor needs a bit of room too.
+        val room = constraints.maxWidth - with(LocalDensity.current) { 6.dp.roundToPx() }
+        val color = if (on) colors.pen else colors.ink
+        val style = { size: Float -> letters.printed(size, color, bold = true).copy(textAlign = TextAlign.Center) }
+        val full = style(TITLE)
+        val wide = remember(bill.name, full, measurer) { measurer.measure(bill.name, full, softWrap = false, maxLines = 1).size.width }
+        val size = if (wide <= room) TITLE else (TITLE * room / wide).coerceAtLeast(TITLE_MIN)
+        Field(
+            bill.name, app::renameBill, style(size), stringResource(Res.string.bill_name),
+            Modifier.fillMaxWidth().height(tall(38.dp, 34f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier).semantics { heading() },
+            action = ImeAction.Done, onAction = { focus.clearFocus() }, wanted = app.state.focus == Focus.BillName, onWanted = app::focused,
+            onFocus = { on = it; if (!it) app.tidyReview() },
+        )
+    }
 }
+
+private const val TITLE = 22f
+private const val TITLE_MIN = 11f
 
 /** Where to cut to give each one their part. */
 @Composable

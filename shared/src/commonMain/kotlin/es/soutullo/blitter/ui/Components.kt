@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -79,6 +81,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,12 +172,15 @@ fun Page(
     over()
 }
 
-/** Back, a small text in the middle and, if there are any, buttons on the right. */
+/** Back, a small text in the middle and, if there are any, buttons on the right. [side] is the room for the buttons. */
 @Composable
-fun TopBar(app: App, middle: String = "", spoken: String = middle, right: @Composable RowScope.() -> Unit = {}) =
+fun TopBar(app: App, middle: String = "", spoken: String = middle, side: Dp = 56.dp, right: @Composable RowScope.() -> Unit = {}) =
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 6.dp).heightIn(min = 48.dp)) {
         IconButton(Icon.BACK, stringResource(Res.string.back), Modifier.align(Alignment.CenterStart)) { app.back() }
-        if (middle.isNotEmpty()) Say(middle, Modifier.align(Alignment.Center).padding(horizontal = 56.dp).semantics { contentDescription = spoken }, 14.5f, colors.faded, lines = 1)
+        if (middle.isNotEmpty()) BasicText(
+            middle, Modifier.align(Alignment.Center).padding(horizontal = side).semantics { contentDescription = spoken }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = LocalLetters.current.plain(14.5f, colors.faded), autoSize = TextAutoSize.StepBased(10.sp, 14.5.sp, 0.5.sp),
+        )
         Row(Modifier.align(Alignment.CenterEnd), content = right)
     }
 
