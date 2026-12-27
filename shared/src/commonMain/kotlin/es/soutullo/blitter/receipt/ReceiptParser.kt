@@ -124,7 +124,7 @@ class ReceiptParser(private val digits: Int) {
             !line.name.isTotal() -> between += line
             !line.name.isOnlyTotal() || line.amount == receipt.total -> {}
             between.isNotEmpty() && receipt.total!! + between.sumOf { it.amount } == line.amount -> {
-                val more = between.map { ReadCharge(if (it.amount < 0) ChargeKind.DISCOUNT else if (it.name.has(TAX) && !it.name.has(SERVICE)) ChargeKind.TAX else ChargeKind.SERVICE, it) }
+                val more = between.map { ReadCharge(kindOf(it.name, it.amount), it) }
                 receipt = receipt.copy(charges = receipt.charges + more, total = line.amount, totalAt = line, moreAfter = false, mayBePart = line.name.isTotalOfAPart())
                 between.clear()
             }
@@ -135,6 +135,9 @@ class ReceiptParser(private val digits: Int) {
 
     /** "Total food" may have more after it, but just "Total" is the end: what comes later is the cash, the points... */
     private fun String.isTotalOfAPart() = lowercase().replace(TOTAL, " ").split(NOT_LETTERS).any { it.length > 2 && it !in PLAIN }
+
+    /** What a line is when it is known that it is not a product. */
+    fun kindOf(name: String, amount: Long) = if (amount < 0) ChargeKind.DISCOUNT else if (name.has(TAX) && !name.has(SERVICE)) ChargeKind.TAX else ChargeKind.SERVICE
 
     private val Receipt.hasTip get() = charges.any { it.item.name.has(TIP) }
 

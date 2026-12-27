@@ -153,6 +153,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                         nextOnName = { if (line?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
                         nextOnAmount = { app.focusOn(Focus.Name(rows.getOrNull(i + 1)?.first ?: (id + 1))) },
                         onDelete = { focus.clearFocus(); app.deleteLine(id) },
+                        change = stringResource(Res.string.not_a_product).takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) },
                     ) { line?.area?.let { PhotoPiece(photos[it.photo], it, Modifier.weight(1f)) } }
                 }
             }
@@ -167,6 +168,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                     nameByHand = charge.nameByHand, amountByHand = charge.amountByHand, current = current == charge.id, onFocus = onFocus(charge.id), onName = { app.nameCharge(charge.id, it) },
                     onAmount = { app.amountCharge(charge.id, it) }, nextOnName = { app.focusOn(Focus.Amount(charge.id)) }, nextOnAmount = { focus.clearFocus() },
                     onDelete = { focus.clearFocus(); app.deleteCharge(charge.id) },
+                    change = stringResource(Res.string.is_a_product).takeIf { charge.amount != 0L }, onChange = { focus.clearFocus(); app.isAProduct(charge.id) },
                 ) {
                     if (charge.area != null) PhotoPiece(photos[charge.area.photo], charge.area, Modifier.weight(1f))
                     else {
@@ -200,7 +202,8 @@ private fun Printing(place: Int, on: Boolean, content: @Composable () -> Unit) {
 private fun EntryRow(
     app: App, id: Int, name: String, amount: String, editing: () -> String, nameByHand: Boolean, amountByHand: Boolean, nameDoubt: Boolean = false, amountDoubt: Boolean = false,
     ghost: Boolean = false, alone: Boolean = false, current: Boolean, onFocus: (Boolean) -> Unit, onName: (String) -> Unit, onAmount: (String) -> Unit,
-    nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, change: String?, onChange: () -> Unit,
+    tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val letters = LocalLetters.current
     val printed = letters.printed(15f, colors.ink)
@@ -240,9 +243,12 @@ private fun EntryRow(
         if (bigLetters()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) { nameField(Modifier.fillMaxWidth()); amountField() }
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { nameField(Modifier.weight(1f)); amountField() }
         Folding(current && !ghost, below = true) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
-                tools()
-                Link(stringResource(Res.string.delete), Modifier.padding(horizontal = 6.dp), 14.5f, action = onDelete)
+            Column {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { tools() }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { if (change != null) Link(change, size = 14.5f, action = onChange) }
+                    Link(stringResource(Res.string.delete), Modifier.padding(end = 6.dp), 14.5f, action = onDelete)
+                }
             }
         }
     }
