@@ -35,12 +35,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -177,14 +187,46 @@ private fun NewBill(app: App) {
 
 /** A loose piece of paper, casting a shadow on the desk. */
 @Composable
-fun Modifier.paper(tilt: Float = 0f): Modifier {
+private fun Modifier.paper(tilt: Float): Modifier {
     // Without a layer of its own: a ticket that leaves the list would lose it before fading out.
-    val rotated = if (tilt == 0f) this else drawWithContent { rotate(tilt) { this@drawWithContent.drawContent() } }
-    val cast = if (colors.dark) rotated else rotated
-        .dropShadow(TornPaper, Shadow(9.dp, Color.Black.copy(alpha = 0.11f), offset = DpOffset(0.dp, 5.dp)))
-        .dropShadow(TornPaper, Shadow(1.dp, Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp)))
+    val rotated = drawWithContent { rotate(tilt) { this@drawWithContent.drawContent() } }
+    val cast = if (colors.dark) rotated else shadows.fold(rotated) { it, shadow -> it.dropShadow(TornPaper, shadow) }
     return cast.background(colors.ticket, TornPaper)
 }
+
+private val shadows = listOf(
+    Shadow(9.dp, Color.Black.copy(alpha = 0.11f), offset = DpOffset(0.dp, 5.dp)),
+    Shadow(1.dp, Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp)),
+)
+
+/** The same for a piece that changes its height little by little. Blurring a shadow is slow, so here it is always the one of a short piece, with its middle stretched. */
+@Composable
+fun Modifier.growingPaper(): Modifier {
+    val context = LocalGraphicsContext.current.shadowContext
+    val casts = remember(context) { shadows.map { context.createDropShadowPainter(TornPaper, it) } }
+    val color = colors.ticket
+    val dark = colors.dark
+    val piece = remember { Piece() }
+    return drawBehind {
+        val short = Size(size.width, minOf(size.height, 120.dp.toPx()))
+        // Whole pixels, or the joints would be seen.
+        val half = (short.height / 2).toInt().toFloat()
+        val more = size.height - short.height
+        val far = 40.dp.toPx()
+        // The upper half, the lower one and, if they are apart, a thin line of the middle between them.
+        fun parts(draw: DrawScope.() -> Unit) {
+            clipRect(-far, -far, size.width + far, half) { draw() }
+            if (more > 0) clipRect(-far, half, size.width + far, half + more) { scale(1f, more * 2, Offset(0f, half)) { draw() } }
+            translate(0f, more) { clipRect(-far, half, size.width + far, short.height + far) { draw() } }
+        }
+        if (!dark) for (cast in casts) parts { with(cast) { draw(short) } }
+        if (piece.size != short) { piece.size = short; piece.outline = TornPaper.createOutline(short, layoutDirection, this) }
+        drawRect(color, size = Size(size.width, half + more + 1))
+        translate(0f, more) { clipRect(top = half) { drawOutline(piece.outline!!, color) } }
+    }
+}
+
+private class Piece { var size = Size.Unspecified; var outline: Outline? = null }
 
 private val tilts = floatArrayOf(-1.2f, 0.9f, 0.7f, -0.8f, 1.1f, -0.6f)
 
