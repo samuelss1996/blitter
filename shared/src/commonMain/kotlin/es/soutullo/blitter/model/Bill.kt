@@ -37,6 +37,8 @@ data class Line(
     val nameDoubt: Boolean = false,
     val amountDoubt: Boolean = false,
     val area: Area? = null,
+    /** The user said that it is, or is not, a product. */
+    val kindByHand: Boolean = false,
 ) {
     val isBlank get() = name.isBlank() && amount == 0L
     val taken get() = everyone || shares.isNotEmpty()
@@ -64,6 +66,8 @@ data class Charge(
     val nameByHand: Boolean = false,
     val amountByHand: Boolean = false,
     val area: Area? = null,
+    /** The user said that it is, or is not, a product. */
+    val kindByHand: Boolean = false,
 ) {
     val isDiscount get() = kind == ChargeKind.DISCOUNT
 }
@@ -102,7 +106,7 @@ data class Bill(
     val isEmpty get() = lines.isEmpty() && charges.isEmpty()
 
     /** Nothing in it, or only what was read: nothing of what the user did would be lost with it. */
-    val isUntouched get() = isEmpty || source == Source.PHOTO && people.all { it.isMe } && lines.none { it.everyone || it.shares.isNotEmpty() } && lines.none { it.nameByHand || it.amountByHand } && charges.none { it.nameByHand || it.amountByHand }
+    val isUntouched get() = isEmpty || source == Source.PHOTO && people.all { it.isMe } && lines.none { it.everyone || it.shares.isNotEmpty() } && lines.none { it.nameByHand || it.amountByHand || it.kindByHand } && charges.none { it.nameByHand || it.amountByHand || it.kindByHand }
     val chargesTotal get() = charges.sumOf { it.amount }
     val total get() = productsTotal + chargesTotal
     val hasService get() = charges.any { it.kind == ChargeKind.SERVICE && it.amount > 0 }

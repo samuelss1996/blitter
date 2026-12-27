@@ -2,17 +2,18 @@
 
 package es.soutullo.blitter.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,7 +96,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.App
@@ -107,7 +105,6 @@ import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.res.*
 import kotlin.math.abs
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -265,49 +262,38 @@ private fun WindowInsets.onlyBottom() = only(WindowInsetsSides.Bottom)
 /** Long enough to read it and decide. */
 private const val UNDO_TIME = 6_000L
 
-/** It leaves after a while, or when it is dragged to a side or down. */
+/** How much of its width it has to move to be gone. Half of it is enough to let it go. */
+private const val GONE_AT = 0.7f
+
+private enum class Dragged { LEFT, NO, RIGHT }
+
+/** It leaves after a while, or when it is dragged to a side. */
 @Composable
 fun UndoBar(app: App, modifier: Modifier = Modifier) {
-    val undo = app.state.undo
-    val message = whileOn(undo != null, undo?.message)
-    val dragged = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    var held by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val now = app.state.undo
+    val undo = whileOn(now != null, now)
+    // A new one for each message, always in its place.
+    val drag = remember(undo) { AnchoredDraggableState(Dragged.NO) }
+    val touch = remember { MutableInteractionSource() }
+    val held by touch.collectIsDraggedAsState()
     // More for whoever asked the phone for more time.
     val time = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(UNDO_TIME, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_TIME
-    LaunchedEffect(undo) { if (undo != null) dragged.snapTo(Offset.Zero) }
-    LaunchedEffect(undo, held, time) { if (undo != null && !held && !app.still) { delay(time); app.forgetUndo(undo) } }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    @Composable
-    fun Modifier.leaving(side: Orientation): Modifier {
-        fun along(o: Offset) = if (side == Orientation.Horizontal) o.x else o.y
-        fun at(d: Float) = if (side == Orientation.Horizontal) Offset(d, 0f) else Offset(0f, maxOf(d, 0f))
-        val fast = with(LocalDensity.current) { 400.dp.toPx() }
-        return draggable(
-            rememberDraggableState { d -> scope.launch { dragged.snapTo(at(along(dragged.value) + d)) } }, side,
-            onDragStarted = { held = true },
-            onDragStopped = { speed ->
-                held = false
-                val now = along(dragged.value)
-                val room = (if (side == Orientation.Horizontal) size.width else size.height).toFloat()
-                // Far enough, or thrown that way.
-                val out = now != 0f && (abs(now) > room * 0.35f || abs(speed) > fast && speed * now > 0)
-                dragged.animateTo(if (out) at(if (now > 0) room * 1.2f else -room * 1.2f) else Offset.Zero, tween(160))
-                if (out && undo != null) app.forgetUndo(undo)
-            },
-        )
-    }
-    Fading(undo != null, modifier) {
-        if (message != null) Row(
-            Modifier.onSizeChanged { size = it }.graphicsLayer {
-                translationX = dragged.value.x; translationY = dragged.value.y
-                alpha = 1 - maxOf(abs(dragged.value.x) / size.width, dragged.value.y / size.height).coerceIn(0f, 1f)
-            }.leaving(Orientation.Horizontal).leaving(Orientation.Vertical)
+    LaunchedEffect(now, held, time) { if (now != null && !held && !app.still) { delay(time); app.forgetUndo(now) } }
+    LaunchedEffect(drag.settledValue) { if (drag.settledValue != Dragged.NO && now != null) app.forgetUndo(now) }
+    Fading(now != null, modifier) {
+        if (undo != null) Row(
+            Modifier.onSizeChanged { size ->
+                val way = size.width * GONE_AT
+                drag.updateAnchors(DraggableAnchors { Dragged.LEFT at -way; Dragged.NO at 0f; Dragged.RIGHT at way })
+            }.graphicsLayer {
+                translationX = drag.offset.takeIf { !it.isNaN() } ?: 0f
+                alpha = 1 - (abs(translationX) / (size.width * GONE_AT)).coerceIn(0f, 1f)
+            }.anchoredDraggable(drag, Orientation.Horizontal, interactionSource = touch, flingBehavior = AnchoredDraggableDefaults.flingBehavior(drag, animationSpec = tween(200)))
                 .padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite; dismiss { undo?.let(app::forgetUndo); true } },
+                .semantics { liveRegion = LiveRegionMode.Polite; dismiss { now?.let(app::forgetUndo); true } },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Say(textOf(message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
+            Say(textOf(undo.message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
             Box(Modifier.tap { app.undo() }.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
                 Say(stringResource(Res.string.undo), size = 15f, color = if (colors.dark) colors.pen else Color(0xFFAFC4FF), weight = FontWeight.Bold)
             }
