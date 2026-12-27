@@ -248,4 +248,71 @@ class ReceiptTest {
         // Without anything in common, all of it is kept.
         assertEquals(5, top.plus(read("Dos | 2,00", "Seis | 6,00", "Total | 14,00"), 1).items.size)
     }
+
+    private fun joined(vararg photos: Array<String>) = photos.drop(1).foldIndexed(read(*photos[0])) { i, all, photo -> all.plus(ReceiptParser(2, all).parse(page(*photo)), i + 1) }
+    private fun Receipt.has(vararg amounts: Long) { assertEquals(amounts.toList(), items.map { it.amount }); assertTrue(balanced) }
+
+    @Test
+    fun aLineReadInTwoWays() {
+        // The price is wrong in the first one, and then in the second one. The sum tells.
+        joined(arrayOf("Pan | 1,00", "Vino | 72,00", "Queso | 7,00"), arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00", "Tarta | 5,00", "Total | 25,00")).has(100, 1_200, 700, 500)
+        joined(arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00"), arrayOf("Pan | 1,00", "Vino | 72,00", "Queso | 7,00", "Tarta | 5,00", "Total | 25,00")).has(100, 1_200, 700, 500)
+    }
+
+    @Test
+    fun aLineOnlyInOneOfThePhotos() {
+        joined(arrayOf("Pan | 1,00", "Vino", "Queso | 7,00", "Agua | 2,00"), arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00", "Agua | 2,00", "Tarta | 5,00", "Total | 27,00")).has(100, 1_200, 700, 200, 500)
+        joined(arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00", "Agua | 2,00"), arrayOf("Pan | 1,00", "Vino", "Queso | 7,00", "Agua | 2,00", "Tarta | 5,00", "Total | 27,00")).has(100, 1_200, 700, 200, 500)
+    }
+
+    @Test
+    fun halfOfALineAtTheEdge() {
+        // The last one of the first photo and the first one of the second are cut.
+        joined(arrayOf("Pan | 1,00", "Vino tinto | 12,00", "Queso curado | 7,00", "larta | 6,00"), arrayOf("Vlno tlnlo | 42,00", "Queso curado | 7,00", "Tarta | 5,00", "Café | 1,50", "Total | 26,50"))
+            .has(100, 1_200, 700, 500, 150)
+    }
+
+    @Test
+    fun equalProductsInARow() {
+        val top = arrayOf("Pan | 1,00", "Café | 1,50", "Café | 1,50")
+        // They are the same two, or one more, or two more: the sum tells.
+        joined(top, arrayOf("Café | 1,50", "Café | 1,50", "Tarta | 5,00", "Total | 9,00")).has(100, 150, 150, 500)
+        joined(top, arrayOf("Café | 1,50", "Café | 1,50", "Tarta | 5,00", "Total | 10,50")).has(100, 150, 150, 150, 500)
+        joined(top, arrayOf("Café | 1,50", "Café | 1,50", "Tarta | 5,00", "Total | 12,00")).has(100, 150, 150, 150, 150, 500)
+    }
+
+    @Test
+    fun theWholeReceiptAgain() {
+        joined(arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00"), arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00", "Tarta | 5,00", "Total | 25,00")).has(100, 1_200, 700, 500)
+        // Also if the total was already there.
+        joined(arrayOf("Pan | 1,00", "Vino | 12,00", "Total | 13,00"), arrayOf("Pan | 1,00", "Vino | 12,00", "Total | 13,00")).has(100, 1_200)
+    }
+
+    @Test
+    fun threePhotos() {
+        val all = joined(arrayOf("Pan | 1,00", "Vino | 12,00", "Queso | 7,00"), arrayOf("Vino | 12,00", "Queso | 7,00", "Tarta | 5,00", "Café | 1,50"), arrayOf("Tarta | 5,00", "Café | 1,50", "Té | 1,20", "Descuento | -2,00", "Total | 25,70"))
+        assertEquals(listOf(0, 0, 0, 1, 1, 2), all.items.map { it.photo })
+        assertEquals(listOf(-200L), all.charges.map { it.item.amount })
+        assertTrue(all.balanced)
+    }
+
+    /** By itself, the names of the second photo could have the price of the line below. */
+    @Test
+    fun theTiltOfTheSecondPhoto() {
+        val before = read("Pan de maíz | 1,00", "Vino tinto | 12,00", "Queso curado | 7,00", "Tarta casera | 5,00")
+        for (tilt in listOf(-0.09f, -0.06f, -0.03f, 0.03f, 0.06f, 0.09f)) {
+            val next = ReceiptParser(2, before).parse(page("Queso curado | 7,00", "Tarta casera | 5,00", "Café con leche | 1,50", "Flan de huevo | 4,20", "Total | 30,70", tilt = tilt))
+            val all = before.plus(next, 1)
+            assertTrue(all.balanced, "$tilt")
+            assertEquals("Flan de huevo" to 420L, all.items.last().let { it.name to it.amount })
+        }
+    }
+
+    /** Without a total, only the names tell. */
+    @Test
+    fun theTiltOfTheFirstPhoto() {
+        val lines = List(10) { "${it + 1} Producto de la casa | ${it + 1},10" }.toTypedArray()
+        for (tilt in listOf(-0.09f, -0.06f, -0.03f, 0f, 0.03f, 0.06f, 0.09f))
+            assertEquals(List(10) { (it + 1) * 100L + 10 }, read(*lines, tilt = tilt).items.map { it.amount }, "$tilt")
+    }
 }

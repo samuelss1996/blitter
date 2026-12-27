@@ -109,6 +109,17 @@ class ScannerTest {
         assertEquals(listOf("Queso", "Tarta", "Café", "Helado"), s.agreed?.items?.map { it.name })
     }
 
+    /** The second photo of three has a lot of the first one and no total. */
+    @Test
+    fun someNewLinesAreEnough() {
+        val before = read(*long.take(8).toTypedArray())
+        assertNull(Scanner(before).until(always(read(*long.take(8).toTypedArray()))))
+        assertNull(Scanner(before).until(always(read(*long.take(9).toTypedArray()))))
+        val s = Scanner(before)
+        assertEquals(Scanner.SAME_WITHOUT_TOTAL, s.until(always(read(*long.take(11).toTypedArray()))))
+        assertEquals(11, s.taken?.items?.size)
+    }
+
     @Test
     fun neverTheSame() {
         val s = Scanner()

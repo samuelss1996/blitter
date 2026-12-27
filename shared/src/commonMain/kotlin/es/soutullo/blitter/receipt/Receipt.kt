@@ -55,27 +55,20 @@ data class Receipt(
         return this
     }
 
-    /** Adds the rest of a long receipt, read in photo number [photo], skipping the products that are in both. */
-    fun plus(next: Receipt, photo: Int): Receipt {
-        val repeated = (minOf(items.size, next.items.size) downTo 1).firstOrNull { n ->
-            items.takeLast(n).zip(next.items.take(n)).all { (a, b) -> a.amount == b.amount && similar(a.name, b.name) }
-        } ?: 0
-        return Receipt(
-            name ?: next.name,
-            items + next.items.drop(repeated).map { it.copy(photo = photo) },
-            charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
-                next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
-            next.total ?: total, next.totalAt, next.moreAfter, mayBePart = next.mayBePart,
-        ).withoutIncludedTaxes()
+    /** Adds the rest of a long receipt, read in photo number [photo]. Some lines may be in both. [understand] is what gives a meaning to the lines. */
+    fun plus(next: Receipt, photo: Int, understand: (String?, List<ReadItem>) -> Receipt = ReceiptParser(2)::receipt): Receipt {
+        val new = next.known.map { it.copy(photo = photo) }
+        val all = Joining(known, new) { understand(name ?: next.name, it) }.receipt()
+        // The total is the same one, to know it later.
+        return all.copy(totalAt = all.totalAt?.let { t -> next.known.getOrNull(new.indexOfFirst { it === t }) ?: t })
     }
-}
 
-/** At least two thirds of the letters match, to accept small reading errors. */
-internal fun similar(a: String, b: String): Boolean {
-    val x = a.lowercase().filter { it.isLetterOrDigit() }
-    val y = b.lowercase().filter { it.isLetterOrDigit() }
-    if (x.isEmpty() || y.isEmpty()) return x == y
-    return lettersInCommon(x, y) * 3 >= maxOf(x.length, y.length) * 2
+    /** How many lines [next] has that are not here, at the end. */
+    fun newIn(next: Receipt) = Joining(known, next.known) { this }.added
+
+    /** All the lines. If the total was read in another way than the rest, it is not in [lines]. */
+    private val known get() = if (lines.isNotEmpty() && (totalAt == null || lines.any { it === totalAt })) lines
+        else (items + charges.map { it.item }).sortedBy { it.top } + listOfNotNull(totalAt)
 }
 
 /** The most that are in both in the same order. */

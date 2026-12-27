@@ -75,7 +75,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         private set
 
     fun see(shot: Receipt): Scan {
-        val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1) ?: shot) else null
+        val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1, understand) ?: shot) else null
         candidate?.let { c ->
             if (reading != null && reading.looksLike(c.last!!)) return@let
             if (--c.points > 0) return Scan.NOTHING
@@ -89,7 +89,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         reading.whole.total?.let { c.hasTotal = true; if (reading.whole.balanced) c.highest = maxOf(c.highest, it) }
         c.agreement.add(shot)
         var part: Receipt? = null
-        val all = c.agreement.receipt { title, lines -> understand(title, lines).let { part = it; before?.plus(it, 1) ?: it } }
+        val all = c.agreement.receipt { title, lines -> understand(title, lines).let { part = it; before?.plus(it, 1, understand) ?: it } }
         if (all != null && !(all.mayBePart && all.total!! < c.highest)) { taken = all; agreed = part; return Scan.TAKE }
         val better = c.best.let { it == null || c.isBetter(reading, it) }
         if (better) c.best = reading
@@ -133,7 +133,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
     private fun Receipt.isReceipt(): Boolean {
         if (before == null) return items.size > 1 || items.isNotEmpty() && total != null
         // Until the paper moves, the camera still sees what is already in the other photo.
-        return total != null || items.isNotEmpty() && items.count { i -> before.items.none { it.amount == i.amount && similar(it.name, i.name) } } * 2 >= items.size
+        return total != null || items.isNotEmpty() && before.newIn(this).let { it >= NEW || it * 2 >= items.size }
     }
 
     companion object {
@@ -144,6 +144,8 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         const val SAME_WITHOUT_TOTAL = 10
         /** Points of a candidate that is never read twice in the same way. */
         const val MANY = 20
+        /** New lines that are enough for another photo. */
+        const val NEW = 3
         /** The progress before the last step. */
         const val ALMOST = 0.9f
         /** More than this in a second would be the same image. */
