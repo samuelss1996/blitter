@@ -345,7 +345,7 @@ class App(
 
     fun deleteLine(id: Int) {
         val line = bill.line(id) ?: return
-        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.LineGone(line.name.ifBlank { words.product })))
+        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null, undo = null))
     }
 
     fun addCharge(kind: ChargeKind) {
@@ -376,7 +376,7 @@ class App(
 
     fun deleteCharge(id: Int) {
         val charge = bill.charges.firstOrNull { it.id == id } ?: return
-        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(label(charge).ifBlank { words.of(charge.kind) })))
+        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null, undo = null))
     }
 
     /** Something that nobody takes, like the delivery: it is shared in proportion. It keeps its place in the photo, and what was marked is lost. */
@@ -384,14 +384,14 @@ class App(
         val line = bill.line(id) ?: return
         val kind = ReceiptParser(money.digits).kindOf(line.name, line.amount)
         val charge = Charge(id, line.name.ifBlank { words.of(kind) }, line.amount, kind = kind, nameByHand = line.nameByHand, amountByHand = line.amountByHand, area = line.area, kindByHand = true)
-        set(tidied(state.with(bill.copy(lines = bill.lines - line, charges = bill.charges + charge).recalculated())).copy(focus = null).saying(Message.IsCharge(charge.name)))
+        set(tidied(state.with(bill.copy(lines = bill.lines - line, charges = bill.charges + charge).recalculated())).copy(focus = null, undo = null))
     }
 
     /** A product that looked like something else, or something to share in another way. */
     fun isAProduct(id: Int) {
         val charge = bill.charges.firstOrNull { it.id == id } ?: return
         val line = Line(id, label(charge).ifBlank { words.product }, kotlin.math.abs(charge.amount), nameByHand = charge.nameByHand, amountByHand = charge.amountByHand, area = charge.area, kindByHand = true)
-        set(tidied(state.with(bill.copy(lines = bill.lines + line, charges = bill.charges - charge).recalculated())).copy(focus = null).saying(Message.IsProduct(line.name)))
+        set(tidied(state.with(bill.copy(lines = bill.lines + line, charges = bill.charges - charge).recalculated())).copy(focus = null, undo = null))
     }
 
     fun readTotal(text: String) = edit { it.copy(readTotal = money.parse(text)) }
