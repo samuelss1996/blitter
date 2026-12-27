@@ -315,8 +315,10 @@ class AppTest {
         assertEquals(ChargeKind.SERVICE, bill.charges.single().kind)
         // Taking the photo again would lose what the user said.
         assertFalse(bill.isUntouched)
-        // And back.
+        // It can be changed back in the line itself, so there is no message.
+        assertNull(state.undo)
         isAProduct(id)
+        assertNull(state.undo)
         assertEquals(before.total, bill.total)
         assertTrue(bill.charges.isEmpty())
         assertEquals(before.line(id)!!.copy(kindByHand = true), bill.line(id))
@@ -359,8 +361,8 @@ class AppTest {
         assertTrue(bill.balanced && bill.lines[1].amountByHand && !bill.lines[0].amountByHand)
         deleteLine(line("Uno"))
         assertFalse(bill.balanced)
-        // This screen shows no message over the total.
-        assertNull(state.undo)
+        undo()
+        assertTrue(bill.balanced)
     }
 
     @Test
