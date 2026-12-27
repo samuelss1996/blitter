@@ -196,7 +196,7 @@ fun BillTicket(platform: Platform, bill: Bill, place: Int, modifier: Modifier, n
     val missing = note ?: missing(bill, split, money::text)
     val day = if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date)
     val status = missing ?: pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)
-    val total = money.text(if (bill.step == Step.DONE) split.total else bill.total)
+    val total = money.text(if (bill.step == Step.DONE) split.whole.total else bill.total)
     val circle = animateFloatAsState(if (chosen == true) 1f else 0f, if (LocalStill.current) snap() else tween(if (chosen == true) 260 else 120, easing = LinearEasing))
     Column(
         modifier.circled(colors.pen, place) { circle.value }.paper(tilts[place % tilts.size])
@@ -225,7 +225,8 @@ private fun missing(bill: Bill, split: Split, text: (Long) -> String): String? {
     when (bill.step) {
         Step.REVIEW -> return stringResource(Res.string.missing_check)
         Step.NAMES -> return stringResource(Res.string.missing_names)
-        Step.DONE, Step.REST -> return if (split.pending > 0) stringResource(Res.string.missing_amount, text(split.pending)) else if (bill.step == Step.DONE) null else stringResource(Res.string.missing_check)
+        Step.DONE -> return if (split.pending > 0) stringResource(Res.string.missing_amount, text(split.missing)) else null
+        Step.REST -> return if (split.pending > 0) stringResource(Res.string.missing_amount, text(split.pending)) else stringResource(Res.string.missing_check)
         Step.PICK -> {}
     }
     val left = bill.people.drop(bill.turn)

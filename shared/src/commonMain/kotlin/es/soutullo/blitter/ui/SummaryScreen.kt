@@ -70,6 +70,8 @@ fun SummaryScreen(app: App, platform: Platform) {
     val bill = s.bill ?: return
     val money = app.money
     val split = remember(bill) { Split(bill) }
+    // The bill costs the same even if something has no one yet.
+    val whole = split.whole
     val share = rememberSharing(app, platform)
     Page(
         stringResource(Res.string.bill_title),
@@ -85,8 +87,8 @@ fun SummaryScreen(app: App, platform: Platform) {
         },
         footer = {
             Footer(app) {
-                TotalRow(stringResource(Res.string.total), Modifier.padding(bottom = 4.dp)) { Amount(money.text(split.total)) }
-                if (split.pending > 0) MainButton(stringResource(Res.string.amount_pending, money.text(split.pending))) { app.sharePending() }
+                TotalRow(stringResource(Res.string.total), Modifier.padding(bottom = 4.dp)) { Amount(money.text(whole.total)) }
+                if (split.pending > 0) MainButton(stringResource(Res.string.amount_pending, money.text(split.missing))) { app.sharePending() }
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s.opened) MainButton(stringResource(Res.string.share)) { share(null) }
                     else {
@@ -99,7 +101,7 @@ fun SummaryScreen(app: App, platform: Platform) {
         over = {
             OnTop(app) { seen, overlay ->
                 when (overlay) {
-                    Overlay.Tip -> TipSheet(seen, bill, split)
+                    Overlay.Tip -> TipSheet(seen, bill, whole)
                     Overlay.Menu -> Menu(seen, bill)
                     else -> {}
                 }
@@ -115,12 +117,12 @@ fun SummaryScreen(app: App, platform: Platform) {
                 }
             }
             Column(Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                Total(stringResource(Res.string.subtotal), money.text(split.subtotal))
-                for ((charge, amount) in split.charges) Total(app.label(charge), money.text(amount))
+                Total(stringResource(Res.string.subtotal), money.text(whole.subtotal))
+                for ((charge, amount) in whole.charges) Total(app.label(charge), money.text(amount))
                 Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val any = split.tip > 0
+                    val any = whole.tip > 0
                     Printed(if (any) app.tipName(bill) else stringResource(Res.string.tip), Modifier.weight(1f))
-                    if (any) Written(money.text(split.tip), size = 27f)
+                    if (any) Written(money.text(whole.tip), size = 27f)
                     else { Say(stringResource(Res.string.add), color = colors.pen, weight = FontWeight.SemiBold); Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
                 }
             }

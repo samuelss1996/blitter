@@ -219,7 +219,8 @@ fun RestScreen(app: App) {
     Page(
         title,
         header = {
-            TopBar(app, stringResource(Res.string.last_step))
+            val leaving = (app.state.screen as? Screen.Rest)?.leaving?.person
+            TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else if (leaving.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, leaving.name))
             Title(title, Modifier.padding(bottom = 0.dp))
             Say(stringResource(Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
         },
