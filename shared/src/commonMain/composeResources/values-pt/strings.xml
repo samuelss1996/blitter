@@ -213,7 +213,9 @@
     <string name="camera_ticket">3. A nota é escrita</string>
     <string name="camera_pen">4. À caneta sobre a nota</string>
     <string name="products">Produtos</string>
-    <string name="total_missing">Falta o total</string>
+    <string name="total_missing">Mostre também o total</string>
+    <string name="checking_sum">Conferindo a soma…</string>
+    <string name="too_far">Chegue mais perto</string>
     <plurals name="people">
         <item quantity="one">%1$d pessoa</item>
         <item quantity="other">%1$d pessoas</item>

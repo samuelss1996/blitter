@@ -213,7 +213,9 @@
     <string name="camera_ticket">3. O tícket escríbese</string>
     <string name="camera_pen">4. A bolígrafo sobre o tícket</string>
     <string name="products">Produtos</string>
-    <string name="total_missing">Falta o total</string>
+    <string name="total_missing">Que se vexa tamén o total</string>
+    <string name="checking_sum">Comprobando a suma…</string>
+    <string name="too_far">Achégate un pouco</string>
     <plurals name="people">
         <item quantity="one">%1$d persoa</item>
         <item quantity="other">%1$d persoas</item>

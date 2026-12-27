@@ -10,7 +10,10 @@ data class Word(val text: String, val left: Float, val top: Float, val right: Fl
 
 /** What was read in a photo. [ratio] is its height divided by its width. */
 @Serializable
-data class Page(val words: List<Word>, val ratio: Float)
+data class Page(val words: List<Word>, val ratio: Float) {
+    /** The letters are smaller than in any receipt that was ever read well. */
+    val isFar get() = words.size >= 8 && words.map { it.bottom - it.top }.sorted().let { it[it.size / 2] } * ratio < 0.011f
+}
 
 data class ReadItem(
     val name: String,

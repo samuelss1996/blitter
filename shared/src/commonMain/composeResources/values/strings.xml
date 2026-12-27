@@ -237,7 +237,9 @@
     <string name="camera_ticket">3. The receipt is written</string>
     <string name="camera_pen">4. Pen on the receipt</string>
     <string name="products">Products</string>
-    <string name="total_missing">The total is missing</string>
+    <string name="total_missing">Show the total too</string>
+    <string name="checking_sum">Checking the sum…</string>
+    <string name="too_far">Move a little closer</string>
     <plurals name="people">
         <item quantity="one">%1$d person</item>
         <item quantity="other">%1$d people</item>

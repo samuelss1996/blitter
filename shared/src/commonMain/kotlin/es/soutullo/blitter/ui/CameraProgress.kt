@@ -1,13 +1,17 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +29,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -38,6 +44,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
@@ -52,6 +59,8 @@ import es.soutullo.blitter.app.Seen
 import es.soutullo.blitter.app.Sight
 import es.soutullo.blitter.receipt.ReadItem
 import es.soutullo.blitter.res.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -59,32 +68,44 @@ import kotlin.math.roundToInt
 private val Shade = Color(0xBB000000)
 private val Filled = Color(0xFF6F95FF)
 
-/** What to do now and, in some styles, what has been read so far. [part] is how much, from 0 to 1. */
+/** What is happening or what to do now, in the middle of the image: that is where the user looks. */
 @Composable
-fun Advice(app: App, style: CameraStyle, text: String, got: Boolean, part: State<Float>, modifier: Modifier) = when (style) {
-    CameraStyle.FRAME, CameraStyle.PEN -> Help(text, modifier, hidden = got)
-    CameraStyle.BAR -> Help(text, modifier) { Bar(part) }
-    CameraStyle.MISSING -> Help(text, modifier.widthIn(min = 290.dp), if (got) Light.button else Shade) { WhatIsMissing(app, got) }
-    CameraStyle.TICKET -> Box(modifier, Alignment.BottomCenter) {
-        val shown = app.seen != null && app.sight != Sight.NO_READER
-        val there = turning(shown)
-        SmallTicket(app, there, shown, got)
-        // Never from zero: screen readers still need it.
-        Help(text, Modifier.graphicsLayer { alpha = (1 - 2 * there.value).coerceAtLeast(0.01f) })
+fun Advice(style: CameraStyle, text: String, got: Boolean, part: State<Float>, modifier: Modifier = Modifier) {
+    val shown = if (got || LocalStill.current) text else lasting(text)
+    val done = turning(got)
+    Column(
+        modifier.drawBehind { drawRoundRect(lerp(Color(0xD0000000), Light.button, done.value), cornerRadius = CornerRadius(18.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedContent(shown, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, { fadeIn(tween(160, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, Alignment.Center) {
+            Say(it, Modifier.widthIn(max = 260.dp), 19f, Color.White, FontWeight.Bold, TextAlign.Center)
+        }
+        if (style == CameraStyle.BAR) Bar(part)
     }
 }
 
-/** When [hidden], only screen readers get it: something else says the same. */
+/** Each text stays long enough to be read, even if what the camera sees changes a lot. */
 @Composable
-private fun Help(text: String, modifier: Modifier, color: Color = Shade, hidden: Boolean = false, more: @Composable ColumnScope.() -> Unit = {}) = Column(
-    modifier.background(if (hidden) Color.Transparent else color, Soft).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    Say(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 14.5f, if (hidden) Color.Transparent else Color.White, FontWeight.Medium, TextAlign.Center)
-    more()
+private fun lasting(text: String): String {
+    val wanted by rememberUpdatedState(text)
+    var shown by remember { mutableStateOf(text) }
+    LaunchedEffect(Unit) { snapshotFlow { wanted }.conflate().collect { shown = it; delay(900) } }
+    return shown
+}
+
+/** What has been read so far, in the styles that say it below the image. */
+@Composable
+fun WhatWasRead(app: App, style: CameraStyle, got: Boolean, modifier: Modifier = Modifier) = when (style) {
+    CameraStyle.FRAME, CameraStyle.BAR, CameraStyle.PEN -> {}
+    CameraStyle.MISSING -> Box(modifier.background(if (got) Light.button else Shade, Soft).padding(horizontal = 18.dp, vertical = 10.dp)) { WhatIsMissing(app, got) }
+    CameraStyle.TICKET -> Box(modifier) {
+        val shown = app.seen != null && app.sight != Sight.NO_READER
+        SmallTicket(app, turning(shown), shown, got)
+    }
 }
 
 @Composable
-private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 8.dp, bottom = 3.dp).size(240.dp, 6.dp)) {
+private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 10.dp, bottom = 3.dp).size(220.dp, 6.dp)) {
     val round = CornerRadius(size.height / 2)
     drawRoundRect(Color(0x44FFFFFF), cornerRadius = round)
     if (part.value > 0) drawRoundRect(Filled, size = Size(maxOf(size.width * part.value, size.height), size.height), cornerRadius = round)
@@ -99,7 +120,7 @@ private fun WhatIsMissing(app: App, got: Boolean) {
         Wanted(read?.total != null, read?.total?.let { app.money.text(it) } ?: stringResource(Res.string.total), got)
     }
     // The text above already says what is missing.
-    val place = Modifier.padding(top = 6.dp, bottom = 2.dp).clearAndSetSemantics { }
+    val place = Modifier.clearAndSetSemantics { }
     if (bigLetters()) Column(place, Arrangement.spacedBy(4.dp)) { both() } else Row(place, Arrangement.spacedBy(24.dp)) { both() }
 }
 

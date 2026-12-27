@@ -256,7 +256,7 @@ class App(
         now.agreed?.let { agreed = page to it }
         progress = now.progress
         seen = now.best?.let { Seen(it, now.last, page.ratio) }
-        sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else Sight.NOTHING
+        sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else if (page.isFar) Sight.FAR else Sight.NOTHING
         return scan
     }
 

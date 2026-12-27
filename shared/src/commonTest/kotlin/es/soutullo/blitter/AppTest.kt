@@ -131,6 +131,10 @@ class AppTest {
         val part = page("Pan | 1,00", "Vino | 2,00")
         repeat(3) { read(page("Hola")) }
         assertEquals(Sight.NOTHING, sight)
+        // The same letters in a much bigger image.
+        val far = page("Hola, esto es un cartel con muchas palabras seguidas").let { p -> p.copy(words = p.words.map { it.copy(bottom = it.top + 0.01f / p.ratio) }) }
+        read(far)
+        assertEquals(Sight.FAR, sight)
         repeat(2) { read(part) }
         assertEquals(Sight.RECEIPT, sight)
         // Once is not enough to say that the reader does not work.

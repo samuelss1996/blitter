@@ -213,7 +213,9 @@
     <string name="camera_ticket">3. El ticket se escribe</string>
     <string name="camera_pen">4. A boli sobre el ticket</string>
     <string name="products">Productos</string>
-    <string name="total_missing">Falta el total</string>
+    <string name="total_missing">Que se vea también el total</string>
+    <string name="checking_sum">Comprobando la suma…</string>
+    <string name="too_far">Acércate un poco</string>
     <plurals name="people">
         <item quantity="one">%1$d persona</item>
         <item quantity="other">%1$d personas</item>
