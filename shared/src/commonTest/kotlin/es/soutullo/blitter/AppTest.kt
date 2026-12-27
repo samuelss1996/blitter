@@ -292,13 +292,12 @@ class AppTest {
 
     @Test
     fun theMessageLeavesOnItsOwn() = with(app()) {
-        photo(); deleteLine(line("Pan"))
+        picking(); toggleAll()
         val first = state.undo!!
-        nameLine(bill.lines.first().id, "Otro"); deleteLine(bill.lines.last().id)
+        toggleAll()
         // The time of the first one does not take the second one away.
         forgetUndo(first)
         assertNotNull(state.undo)
-        undo(); deleteLine(bill.lines.last().id)
         val now = bill
         forgetUndo(state.undo!!)
         assertNull(state.undo)
@@ -316,10 +315,8 @@ class AppTest {
         assertEquals(ChargeKind.SERVICE, bill.charges.single().kind)
         // Taking the photo again would lose what the user said.
         assertFalse(bill.isUntouched)
-        undo()
-        assertEquals(before, bill)
         // And back.
-        notAProduct(id); isAProduct(id)
+        isAProduct(id)
         assertEquals(before.total, bill.total)
         assertTrue(bill.charges.isEmpty())
         assertEquals(before.line(id)!!.copy(kindByHand = true), bill.line(id))
@@ -362,8 +359,8 @@ class AppTest {
         assertTrue(bill.balanced && bill.lines[1].amountByHand && !bill.lines[0].amountByHand)
         deleteLine(line("Uno"))
         assertFalse(bill.balanced)
-        undo()
-        assertTrue(bill.balanced)
+        // This screen shows no message over the total.
+        assertNull(state.undo)
     }
 
     @Test

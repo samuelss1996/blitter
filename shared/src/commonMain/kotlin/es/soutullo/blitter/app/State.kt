@@ -74,9 +74,6 @@ class Seen(val best: Receipt, val now: Receipt?, val ratio: Float)
 
 /** Messages that can be undone. */
 sealed interface Message {
-    data class LineGone(val name: String) : Message
-    data class IsCharge(val name: String) : Message
-    data class IsProduct(val name: String) : Message
     data class PersonGone(val person: Person) : Message
     data class Copied(val from: Person) : Message
     data object CopyRemoved : Message

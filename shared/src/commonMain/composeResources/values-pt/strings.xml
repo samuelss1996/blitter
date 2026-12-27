@@ -80,11 +80,8 @@
     <string name="amount_over">Sobram %1$s</string>
     <string name="split">Dividir</string>
     <string name="split_anyway">Dividir assim</string>
-    <string name="line_gone">%1$s fora</string>
     <string name="not_a_product">Não é um produto</string>
     <string name="is_a_product">É um produto</string>
-    <string name="is_charge">%1$s é dividido em proporção</string>
-    <string name="is_product_now">%1$s já é um produto</string>
     <string name="who_title">Quem são vocês?</string>
     <string name="name">Nome</string>
     <string name="person_number">Pessoa %1$d</string>
