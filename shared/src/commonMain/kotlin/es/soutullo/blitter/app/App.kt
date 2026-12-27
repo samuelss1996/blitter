@@ -584,9 +584,14 @@ class App(
         edit { b -> b.edit(line) { l -> l.opened().let { it.copy(shares = it.shares + (me to ((it.shares[me] ?: 1) + more).coerceIn(1, 99))) } } }
     }
 
+    /** Doing it again takes it back, so there is only a message when that would lose what was marked one by one. */
     fun toggleAll() {
         val me = picker
         val all = hasAll(me)
+        val usual = if (all) 1 else 0
+        val lost = bill.lines.any { (bill.sharesOf(it)[me] ?: 0) != usual }
+        // Twice in a row: what was there before the first time is still the one to go back to.
+        val first = state.undo?.takeIf { (it.message == Message.AllMarked || it.message == Message.AllUnmarked) && it.state.screen == state.screen }?.state
         val next = bill.copy(lines = bill.lines.map { l ->
             when {
                 all -> l.opened().let { it.copy(shares = it.shares - me) }
@@ -595,7 +600,8 @@ class App(
                 else -> l.copy(shares = l.shares + (me to 1), rest = null)
             }
         })
-        set(state.with(next).saying(if (all) Message.AllUnmarked else Message.AllMarked))
+        val done = state.with(next)
+        set(if (lost || first != null) done.saying(if (all) Message.AllUnmarked else Message.AllMarked, first ?: state) else done.copy(undo = null))
     }
 
     /** The ones with something marked to copy, first the closest ones before this one. */
