@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -105,10 +107,11 @@ fun SummaryScreen(app: App, platform: Platform) {
         },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState())) {
-            bill.people.forEachIndexed { i, person ->
-                key(person.id) {
-                    if (i > 0) Cut()
-                    PersonPart(app, split, person, app.tipName(bill)) { share(person.id) }
+            val tip = app.tipName(bill)
+            Rows(bill.people.mapIndexed { i, person -> Part(person, split, i == 0) }, { it.person.id }) { (person, split, first) ->
+                Column {
+                    if (!first) Cut()
+                    PersonPart(app.whileOn(app.state.bill?.people.orEmpty().any { it.id == person.id }), split, person, tip) { share(person.id) }
                 }
             }
             Column(Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(horizontal = 8.dp, vertical = 8.dp)) {
@@ -160,6 +163,8 @@ private fun Cut() = Box(Modifier.fillMaxWidth().height(2.dp).dashedLine(colors.d
     }
 }
 
+private data class Part(val person: Person, val split: Split, val first: Boolean)
+
 @Composable
 private fun PersonPart(app: App, split: Split, person: Person, tip: String, share: () -> Unit) {
     val id = person.id
@@ -184,9 +189,15 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, shar
                 Printed(app.nameOf(row, tip), Modifier.weight(1f), 13.5f)
                 Printed(app.money.text(row.amount), size = 13.5f)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp)) {
                 Link(stringResource(Res.string.correct)) { app.correct(id) }
                 Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
+                if (app.state.bill?.people.orEmpty().size > 1) {
+                    val whole = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name)
+                    // Far from the others, so it is not touched by mistake.
+                    Spacer(Modifier.weight(1f))
+                    Link(stringResource(Res.string.remove_name), Modifier.semantics { contentDescription = whole }) { app.removeFromBill(id) }
+                }
             }
         } }
     }

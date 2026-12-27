@@ -602,13 +602,6 @@ class App(
         }
     }
 
-    fun pickerLeaves() {
-        val me = picker
-        val person = bill.people[picking.index]
-        val before = state
-        set(state.with(bill.without(me)).at(Screen.Summary).copy(expanded = null).saying(Message.PersonGone(person), before))
-    }
-
     // What is left
 
     fun giveTo(line: Int, person: Int?) = edit { b ->
@@ -651,6 +644,12 @@ class App(
     // The bill
 
     fun expand(person: Int) = set(state.copy(expanded = person.takeIf { it != state.expanded }, undo = null))
+
+    /** Someone is not in the bill any more. What only they took is pending again. */
+    fun removeFromBill(id: Int) {
+        val person = bill.people.firstOrNull { it.id == id } ?: return
+        if (bill.people.size > 1) set(state.with(bill.without(id)).copy(expanded = null, focus = null).saying(Message.PersonGone(person)))
+    }
     fun correct(person: Int) = set(state.at(Screen.Pick(bill.people.indexOfFirst { it.id == person }, amending = true)))
     fun sharePending() = set(state.at(Screen.Rest(fromBill = true)))
     fun addPerson() = set(state.at(Screen.AddPerson))

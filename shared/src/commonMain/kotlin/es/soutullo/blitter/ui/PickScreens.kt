@@ -85,10 +85,6 @@ fun PickScreen(app: App) {
                             else -> stringResource(Res.string.see_bill)
                         },
                     ) { app.pickDone() }
-                    if (screen.amending && bill.people.size > 1) Link(
-                        if (me) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name),
-                        Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center,
-                    ) { app.pickerLeaves() }
                 }
             },
             over = { OnTop(app) { seen, overlay -> if (overlay == Overlay.SameAs) SameAsSheet(seen, bill) } },
