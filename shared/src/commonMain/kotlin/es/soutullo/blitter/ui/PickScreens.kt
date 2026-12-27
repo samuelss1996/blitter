@@ -19,12 +19,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -55,6 +60,8 @@ fun PickScreen(app: App) {
     // Each person starts at the top of the list.
     key(person.id) {
         val title = if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, person.name)
+        // Most things are shared equally, so the buttons for the rest are only seen when asked for.
+        var counting by rememberSaveable { mutableStateOf(false) }
         Page(
             title,
             header = {
@@ -64,6 +71,12 @@ fun PickScreen(app: App) {
             },
             footer = {
                 Footer(app) {
+                    Folding(bill.people.size > 1 && bill.lines.any { app.has(it, person.id) }) {
+                        Swapping(counting, Modifier.fillMaxWidth()) {
+                            val text = if (it) Res.string.hide_shares else if (me) Res.string.say_shares_you else Res.string.say_shares
+                            Link(stringResource(text), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { counting = !it }
+                        }
+                    }
                     MainButton(
                         when {
                             screen.amending -> stringResource(Res.string.done)
@@ -82,7 +95,7 @@ fun PickScreen(app: App) {
         ) {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp), rememberLazyListState()) {
                 item { QuickLine(app, bill, person.id) }
-                items(bill.lines, key = { it.id }) { PickLine(app, bill, it, person.id) }
+                items(bill.lines, key = { it.id }) { PickLine(app, bill, it, person.id, counting) }
                 item {
                     Column(
                         Modifier.padding(top = 8.dp, bottom = 16.dp).padding(horizontal = 8.dp).fillMaxWidth().dashedLine(colors.dash, top = true).padding(top = 10.dp),
@@ -139,11 +152,11 @@ private fun BoxScope.SameAsSheet(app: App, bill: Bill) = Sheet(stringResource(Re
 }
 
 @Composable
-private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
+private fun PickLine(app: App, bill: Bill, line: Line, person: Int, counting: Boolean) {
     val shares = bill.sharesOf(line)
     val mine = shares[person] ?: 0
     val on = mine > 0
-    val help = whoElse(bill, line, person, mine)
+    val help = whoElse(bill, line, person, mine, counting)
     val big = bigLetters()
     Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +166,7 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
                 Printed(line.name, bold = on, lines = if (big) 2 else 1)
                 if (big) Printed(app.money.text(line.amount), color = colors.faded, lines = 1)
             }
-            Beside(on) { Shares(app, line, whileOn(on, mine)) }
+            Beside(on && counting) { Shares(app, line, whileOn(on, mine)) }
             // Always in the same place, whatever there is to its left.
             if (!big) Printed(app.money.text(line.amount), Modifier.widthIn(min = 74.dp), align = TextAlign.End, lines = 1)
         }
@@ -163,35 +176,37 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int) {
     }
 }
 
-/** A plus. With more than one share, also a minus and the number between them, without moving the plus. */
+/** How many shares, between a minus and a plus. There is always one: to have none, it is unmarked. */
 @Composable
 private fun Shares(app: App, line: Line, mine: Int) = Row(verticalAlignment = Alignment.CenterVertically) {
     val shares = pluralStringResource(Res.plurals.shares, mine, mine)
-    Beside(mine > 1) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares) { app.moreShares(line.id, -1) }
-            Written("${whileOn(mine > 1, mine)}", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
-        }
-    }
+    Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares, mine > 1) { app.moreShares(line.id, -1) }
+    Written("$mine", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
     Step(Icon.PLUS, stringResource(Res.string.more, line.name), shares) { app.moreShares(line.id, 1) }
 }
 
+/** When it is not [useful] it can still be tapped, or the tap would unmark the product. */
 @Composable
-private fun Step(icon: Icon, label: String, shares: String, action: () -> Unit) = Box(Modifier.size(42.dp, 46.dp).tap(label, action = action).semantics { stateDescription = shares }, Alignment.Center) {
-    Box(Modifier.size(23.dp).border(1.5.dp, colors.pen, CircleShape), Alignment.Center) { Drawing(icon, size = 19.dp, color = colors.pen) }
+private fun Step(icon: Icon, label: String, shares: String, useful: Boolean = true, action: () -> Unit) = Box(
+    Modifier.size(42.dp, 46.dp).tap(label) { if (useful) action() }.semantics { stateDescription = shares; if (!useful) disabled() }, Alignment.Center,
+) {
+    val color = if (useful) colors.pen else colors.box
+    Box(Modifier.size(23.dp).border(1.5.dp, color, CircleShape), Alignment.Center) { Drawing(icon, size = 19.dp, color = color) }
 }
 
+/** How much this [person] took, if it is not one share or is already seen by [counting], and who else did. */
 @Composable
-private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int): String {
+private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int, counting: Boolean): String {
     if (line.everyone) return stringResource(Res.string.among_all)
     val shares = bill.sharesOf(line)
     val others = bill.people.filter { it.id != person && it.id in shares }
-    if (others.isEmpty()) return if (mine > 1) pluralStringResource(Res.plurals.shares, mine, mine) else ""
+    val own = if (mine > 1 && !counting) pluralStringResource(Res.plurals.shares, mine, mine) else ""
+    if (others.isEmpty()) return own
     val count = shares.values.any { it > 1 }
     val names = joined(others.map { p -> called(p) + if (count) " (${shares[p.id]})" else "" })
     val me = others.any { it.isMe }
     return when {
-        mine > 0 -> stringResource(Res.string.took_also, names)
+        mine > 0 -> (if (own.isEmpty()) "" else "$own · ") + stringResource(Res.string.took_also, names)
         others.size == 1 && me -> stringResource(Res.string.took_you) + if (count) " (${shares[others[0].id]})" else ""
         others.size == 1 -> stringResource(Res.string.took_one, names)
         me -> stringResource(Res.string.took_many_you, names)

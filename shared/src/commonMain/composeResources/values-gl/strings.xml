@@ -111,6 +111,9 @@
     <string name="among_all">Entre todos</string>
     <string name="fewer">Menos %1$s</string>
     <string name="more">Máis %1$s</string>
+    <string name="say_shares">Indicar canto tomou</string>
+    <string name="say_shares_you">Indicar canto tomaches</string>
+    <string name="hide_shares">Ocultar cantidades</string>
     <string name="next_person">Seguinte: %1$s</string>
     <string name="next_you">Seguinte: ti</string>
     <string name="see_rest">Ver o que queda</string>
