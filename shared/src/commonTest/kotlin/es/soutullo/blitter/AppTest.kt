@@ -322,7 +322,7 @@ class AppTest {
         notAProduct(id); isAProduct(id)
         assertEquals(before.total, bill.total)
         assertTrue(bill.charges.isEmpty())
-        assertEquals(before.line(id)!!.amount, bill.line(id)!!.amount)
+        assertEquals(before.line(id)!!.copy(kindByHand = true), bill.line(id))
         // What looked like a discount was a product.
         addCharge(ChargeKind.DISCOUNT); val offer = bill.charges.single().id
         nameCharge(offer, "Promo burger"); amountCharge(offer, "4"); isAProduct(offer)
