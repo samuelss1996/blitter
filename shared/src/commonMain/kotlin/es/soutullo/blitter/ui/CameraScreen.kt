@@ -122,7 +122,7 @@ private fun Camera(app: App, platform: Platform) {
         }
         val part = animateFloatAsState(app.progress, if (LocalStill.current) snap() else tween(220))
         val frame = Modifier.framed(Color.White, 3.5.dp, Color(0xFF6F95FF)) { if (style == CameraStyle.FRAME) part.value else 0f }
-        val advice = @Composable { if (s.overlay == null) Advice(style, stringResource(help), got, part, Modifier.padding(horizontal = 12.dp)) }
+        val advice = @Composable { if (s.overlay == null) Advice(style, stringResource(help), got, working = !got && help != Res.string.no_reader, part, Modifier.padding(horizontal = 12.dp)) }
         val light = @Composable { RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch } }
         val close = @Composable { RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() } }
         val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }

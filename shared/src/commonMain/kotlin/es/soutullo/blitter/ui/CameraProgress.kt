@@ -3,6 +3,10 @@ package es.soutullo.blitter.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +47,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -55,6 +60,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.CameraStyle
 import es.soutullo.blitter.app.Seen
@@ -68,22 +74,25 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 private val Shade = Color(0xBB000000)
-/** The receipt is seen through it. Any lighter, and white letters are hard to read over white paper. */
-private val Veil = Color(0xA0000000)
+/** The receipt is seen through it. The letters have a shadow of their own, to be read over white paper. */
+private val Veil = Color(0x80000000)
+private val Lifted = Shadow(Color(0xCC000000), Offset(0f, 1f), 5f)
 private val Filled = Color(0xFF6F95FF)
 
-/** What is happening or what to do now, in the middle of the image: that is where the user looks. */
+/** What is happening or what to do now, in the middle of the image: that is where the user looks. It breathes while the camera is at work. */
 @Composable
-fun Advice(style: CameraStyle, text: String, got: Boolean, part: State<Float>, modifier: Modifier = Modifier) {
+fun Advice(style: CameraStyle, text: String, got: Boolean, working: Boolean, part: State<Float>, modifier: Modifier = Modifier) {
     val shown = if (got || LocalStill.current) text else lasting(text)
     val done = turning(got)
+    val rested = turning(!working)
+    val breath = if (LocalStill.current) null else rememberInfiniteTransition().animateFloat(1f, 0.5f, infiniteRepeatable(tween(900), RepeatMode.Reverse))
     Column(
-        modifier.drawBehind { drawRoundRect(lerp(Veil, Light.button, done.value), cornerRadius = CornerRadius(14.dp.toPx())) }.padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.graphicsLayer { alpha = lerp(breath?.value ?: 1f, 1f, rested.value) }.drawBehind { drawRoundRect(lerp(Veil, Light.button, done.value), cornerRadius = CornerRadius(10.dp.toPx())) }.padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedContent(shown, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, { fadeIn(tween(160, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, Alignment.Center) {
             // With two lines, both of about the same length.
-            BasicText(it, Modifier.widthIn(max = 210.dp), style = LocalLetters.current.plain(15f, Color.White, FontWeight.SemiBold).copy(textAlign = TextAlign.Center, lineBreak = LineBreak.Heading))
+            BasicText(it, Modifier.widthIn(max = 200.dp), style = LocalLetters.current.plain(14f, Color.White, FontWeight.Medium).copy(shadow = Lifted, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading))
         }
         if (style == CameraStyle.BAR) Bar(part)
     }
@@ -110,7 +119,7 @@ fun WhatWasRead(app: App, style: CameraStyle, got: Boolean, modifier: Modifier =
 }
 
 @Composable
-private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 8.dp, bottom = 3.dp).size(180.dp, 5.dp)) {
+private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 6.dp, bottom = 3.dp).size(170.dp, 4.dp)) {
     val round = CornerRadius(size.height / 2)
     drawRoundRect(Color(0x44FFFFFF), cornerRadius = round)
     if (part.value > 0) drawRoundRect(Filled, size = Size(maxOf(size.width * part.value, size.height), size.height), cornerRadius = round)
