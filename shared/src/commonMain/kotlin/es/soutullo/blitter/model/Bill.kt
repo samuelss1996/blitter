@@ -34,7 +34,7 @@ data class Line(
     val rest: List<Int>? = null,
     val nameByHand: Boolean = false,
     val amountByHand: Boolean = false,
-    val nameDoubt: Boolean = false,
+    /** The price may have been read wrong. It only matters if the bill does not add up. */
     val amountDoubt: Boolean = false,
     val area: Area? = null,
     /** The user said that it is, or is not, a product. */

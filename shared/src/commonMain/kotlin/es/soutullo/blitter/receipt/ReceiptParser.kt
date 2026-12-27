@@ -215,7 +215,6 @@ class ReceiptParser(private val digits: Int) {
             ReadItem(
                 name, if (negative) -price.value else price.value,
                 used.minOf { it.left }, used.minOf { it.top }, used.maxOf { it.right }, used.maxOf { it.bottom },
-                nameDoubt = words.any { it.confidence < NAME_CONFIDENCE },
                 amountDoubt = row[end].word.confidence < PRICE_CONFIDENCE,
                 price = row[end].word,
             ),
@@ -279,7 +278,6 @@ class ReceiptParser(private val digits: Int) {
         const val STEP = 0.005f
         /** The cash, the change, the card... */
         const val LINES_AFTER_TOTAL = 4
-        const val NAME_CONFIDENCE = 0.45f
         const val PRICE_CONFIDENCE = 0.55f
         val MINUS = listOf("-", "−", "–", "—")
         val SYMBOLS = listOf("€", "$", "£", "¥", "R$", "-", "−", "–")
