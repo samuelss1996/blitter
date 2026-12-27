@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
+import es.soutullo.blitter.app.CameraStyle
 import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.app.Screen
@@ -116,7 +117,11 @@ fun SettingsScreen(app: App, platform: Platform) {
                 when (overlay) {
                     Overlay.RemoveAds -> ShopSheet(seen, platform)
                     Overlay.Theme -> Sheet(stringResource(Res.string.theme), { seen.show(null) }, ticket = false) {
-                        Column { for (t in Theme.entries) ThemeOption(t, seen.state.settings.theme == t) { seen.theme(t) } }
+                        Column { for (t in Theme.entries) Choice(stringResource(nameOf(t)), seen.state.settings.theme == t) { seen.theme(t) } }
+                        Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
+                    }
+                    Overlay.CameraStyle -> Sheet(stringResource(Res.string.camera_style), { seen.show(null) }, ticket = false) {
+                        Column { for (t in CameraStyle.entries) Choice(stringResource(nameOf(t)), seen.state.settings.cameraStyle == t) { seen.cameraStyle(t) } }
                         Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.show(null) }
                     }
                     Overlay.NoMail -> Sheet(stringResource(Res.string.no_mail_title), { seen.show(null) }, ticket = false) {
@@ -144,6 +149,7 @@ fun SettingsScreen(app: App, platform: Platform) {
             Group(
                 stringResource(Res.string.the_app),
                 { Option(Icon.MOON, stringResource(Res.string.theme), stringResource(nameOf(s.settings.theme))) { app.show(Overlay.Theme) } },
+                { Option(Icon.CAMERA, stringResource(Res.string.camera_style), stringResource(nameOf(s.settings.cameraStyle))) { app.show(Overlay.CameraStyle) } },
                 if (platform.canVibrate) ({ Vibration(s.settings.vibration, app::vibration) }) else null,
             )
             Group(
@@ -166,6 +172,11 @@ fun SettingsScreen(app: App, platform: Platform) {
 private fun currencyName(platform: Platform, money: Money) = remember(money.code) { platform.currencies().firstOrNull { it.code == money.code }?.name ?: money.code }
 
 private fun nameOf(theme: Theme) = when (theme) { Theme.SYSTEM -> Res.string.theme_system; Theme.LIGHT -> Res.string.theme_light; Theme.DARK -> Res.string.theme_dark }
+
+private fun nameOf(style: CameraStyle) = when (style) {
+    CameraStyle.FRAME -> Res.string.camera_frame; CameraStyle.BAR -> Res.string.camera_bar; CameraStyle.MISSING -> Res.string.camera_missing
+    CameraStyle.TICKET -> Res.string.camera_ticket; CameraStyle.PEN -> Res.string.camera_pen
+}
 
 @Composable
 private fun DefaultTip(app: App) {
@@ -246,9 +257,9 @@ private fun Switch(on: Boolean) {
 }
 
 @Composable
-private fun ThemeOption(theme: Theme, on: Boolean, action: () -> Unit) = Row(
+private fun Choice(text: String, on: Boolean, action: () -> Unit) = Row(
     Modifier.fillMaxWidth().tap(role = Role.RadioButton, action = action).heightIn(min = 52.dp).semantics { selected = on }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Radio(on)
-    Say(stringResource(nameOf(theme)), size = 16.5f)
+    Say(text, size = 16.5f)
 }

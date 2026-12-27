@@ -34,7 +34,7 @@ class Scanner(private val before: Receipt? = null) {
         fun times(reading: Reading) = times[reading.prices] ?: 0
     }
 
-    private class Reading(shot: Receipt, val whole: Receipt) {
+    private class Reading(val shot: Receipt, val whole: Receipt) {
         /** Names change more from one reading to another, and matter less. */
         val prices: List<Long?> = shot.items.map { it.amount } + shot.charges.map { it.item.amount } + shot.total
         /** At least half of the prices, of the one that has fewer. */
@@ -51,10 +51,17 @@ class Scanner(private val before: Receipt? = null) {
     /** There is a receipt, and not only for a moment. */
     val hasReceipt get() = (candidate?.points ?: 0) > 1
 
+    /** The best that was read of what is in front, with what the other photos had. */
+    val best: Receipt? get() = taken ?: candidate?.best?.whole
+
+    /** What was read in the last image, or null if it did not look like the others. */
+    var last: Receipt? = null
+        private set
+
     /** How much there is of what is needed, from 0 to 1. It goes back when the receipt is not seen. It only gets to the end if everything adds up. */
     val progress: Float get() {
         taken?.let { return if (it.balanced) 1f else ALMOST }
-        val c = candidate?.takeIf { hasReceipt } ?: return 0f
+        val c = candidate ?: return 0f
         return minOf(c.near, ALMOST) * c.points / c.most
     }
 
@@ -63,6 +70,7 @@ class Scanner(private val before: Receipt? = null) {
         private set
 
     fun see(shot: Receipt): Scan {
+        last = null
         val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1) ?: shot) else null
         candidate?.let { c ->
             if (reading != null && reading.looksLike(c.last!!)) return@let
@@ -73,6 +81,7 @@ class Scanner(private val before: Receipt? = null) {
         val c = candidate ?: Candidate().also { candidate = it }
         c.points++
         c.last = reading
+        last = shot
         c.times[reading.prices] = c.times(reading) + 1
         if (reading.whole.total != null) c.hasTotal = true
         val better = c.best.let { it == null || c.isBetter(reading, it) }

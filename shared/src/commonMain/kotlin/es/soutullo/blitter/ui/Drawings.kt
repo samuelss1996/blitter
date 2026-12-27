@@ -113,6 +113,18 @@ fun Modifier.framed(color: Color, stroke: Dp = 3.dp, grown: Color = color, part:
     }
 }
 
+private val under = path("M2 5C14 2 30 3 48 4")
+
+/** A line by hand under [area]. */
+fun DrawScope.underlined(area: Rect, color: Color, stroke: Dp, part: Float) =
+    stretched(under, 50f, 8f, Rect(area.left - 3.dp.toPx(), area.bottom, area.right + 3.dp.toPx(), area.bottom + 7.dp.toPx()), color, stroke, part)
+
+/** A tick by hand in [area]. */
+fun DrawScope.ticked(area: Rect, color: Color, stroke: Dp, part: Float) = stretched(tick, 24f, 24f, area, color, stroke, part)
+
+/** The same as [Modifier.circled], anywhere. */
+fun DrawScope.circled(area: Rect, color: Color, stroke: Dp, part: Float) = stretched(rings[0], 100f, 40f, area, color, stroke, part)
+
 @Composable
 fun Tick(modifier: Modifier = Modifier, color: Color = colors.pen) =
     Canvas(modifier.size(26.dp)) { stretched(tick, 24f, 24f, Rect(Offset.Zero, size), color, 3.dp) }

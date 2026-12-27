@@ -22,11 +22,11 @@ class ReceiptParser(private val digits: Int) {
 
     /** With one tilt the products are right and with another one the total is. What comes after it, like the cash, looks like products. */
     private fun withTotalOfOther(read: List<Receipt>): Receipt? {
-        val totals = read.mapNotNull { it.total }.distinct()
+        val totals = read.filter { it.total != null }.distinctBy { it.total }
         // With less products than others, each name may have the price of the next line and add up by chance.
         val least = maxOf(2, read.filter { it.total != null }.maxOfOrNull { it.items.size } ?: 0)
         for (receipt in read) if (receipt.total == null) for (total in totals) for (size in receipt.items.size downTo least) {
-            receipt.copy(items = receipt.items.take(size), total = total).let { if (it.balanced) return it }
+            receipt.copy(items = receipt.items.take(size), total = total.total, totalAt = total.totalAt).let { if (it.balanced) return it }
         }
         return null
     }
@@ -83,7 +83,7 @@ class ReceiptParser(private val digits: Int) {
         for (item in lines) when {
             item.name.has(SUBTOTAL) -> {}
             item.name.has(TOTAL) -> {
-                val receipt = Receipt(title, items.toList(), charges.toList(), item.amount).withoutIncludedTaxes()
+                val receipt = Receipt(title, items.toList(), charges.toList(), item.amount, item).withoutIncludedTaxes()
                 if (receipt.balanced) return receipt
                 totals += item.name to receipt
             }
@@ -165,6 +165,7 @@ class ReceiptParser(private val digits: Int) {
                 used.minOf { it.left }, used.minOf { it.top }, used.maxOf { it.right }, used.maxOf { it.bottom },
                 nameDoubt = words.any { it.confidence < NAME_CONFIDENCE },
                 amountDoubt = row[end].word.confidence < PRICE_CONFIDENCE,
+                price = row[end].word,
             ),
             price.decimals,
         )

@@ -382,7 +382,7 @@ class AppTest {
         val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
         val steps = mutableListOf<Float>()
         while (read(wrong) != Scan.TAKE) steps += progress
-        assertEquals(listOf(0f, 0.4f, 0.6f, 0.8f), steps)
+        assertEquals(listOf(0.2f, 0.4f, 0.6f, 0.8f), steps)
         assertEquals(0.9f, progress)
 
         back(); newBill()
@@ -390,10 +390,26 @@ class AppTest {
         read(page("Hola")); assertTrue(progress > 0.5f && progress < 0.8f)
         repeat(3) { read(page("Hola")) }
         assertEquals(0f, progress)
-        repeat(2) { read(page(*receipt)) }
+        assertNull(seen)
+        read(page(*receipt))
+        assertTrue(seen!!.now!!.items.all { it.price != null } && seen!!.now!!.totalAt!!.amount == seen!!.best.total)
+        read(page(*receipt))
         assertEquals(1f, progress)
         newBill()
         assertEquals(0f, progress)
+        assertNull(seen)
+    }
+
+    @Test
+    fun theCameraKeepsWhatItSaw() = with(app()) {
+        newBill()
+        val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
+        repeat(2) { read(wrong) }
+        // The total is lost for a moment, and then the receipt.
+        read(page("Pan | 4,50", "Vino | 12,00"))
+        assertTrue(seen!!.best.total == 4950L && seen!!.now!!.total == null)
+        read(page("Hola"))
+        assertTrue(seen!!.best.total == 4950L && seen!!.now == null)
     }
 
     @Test

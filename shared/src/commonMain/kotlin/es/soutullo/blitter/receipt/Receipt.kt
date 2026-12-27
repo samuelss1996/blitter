@@ -19,11 +19,14 @@ data class ReadItem(
     val photo: Int = 0,
     val nameDoubt: Boolean = false,
     val amountDoubt: Boolean = false,
+    /** The price as it was read, to know where it is. */
+    val price: Word? = null,
 )
 
 data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
 
-data class Receipt(val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?) {
+/** [totalAt] is the line of the total, if it is in the same photo. */
+data class Receipt(val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?, val totalAt: ReadItem? = null) {
     val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
     /** What the sum lacks or exceeds. */
     val error get() = total?.let { abs(it - sum) }
@@ -53,7 +56,7 @@ data class Receipt(val name: String?, val items: List<ReadItem>, val charges: Li
             items + next.items.drop(repeated).map { it.copy(photo = photo) },
             charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
                 next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
-            next.total ?: total,
+            next.total ?: total, next.totalAt,
         ).withoutIncludedTaxes()
     }
 }

@@ -206,6 +206,14 @@
     <string name="price_of">Precio de %1$s</string>
     <string name="doubtful">Puede estar mal leído</string>
     <string name="in_photo">Así sale en la foto</string>
+    <string name="camera_style">Progreso de la cámara</string>
+    <string name="camera_frame">Como estaba</string>
+    <string name="camera_bar">1. Barra</string>
+    <string name="camera_missing">2. Lo que falta</string>
+    <string name="camera_ticket">3. El ticket se escribe</string>
+    <string name="camera_pen">4. A boli sobre el ticket</string>
+    <string name="products">Productos</string>
+    <string name="total_missing">Falta el total</string>
     <plurals name="people">
         <item quantity="one">%1$d persona</item>
         <item quantity="other">%1$d personas</item>
@@ -241,5 +249,9 @@
     <plurals name="shares">
         <item quantity="one">%1$d parte</item>
         <item quantity="other">%1$d partes</item>
+    </plurals>
+    <plurals name="products_read">
+        <item quantity="one">%1$d producto</item>
+        <item quantity="other">%1$d productos</item>
     </plurals>
 </resources>
