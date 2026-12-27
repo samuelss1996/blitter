@@ -4,31 +4,35 @@ import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.pow10
 import kotlin.math.abs
 
-/** Finds the products, the charges and the total. [digits] are the decimals of the currency. */
-class ReceiptParser(private val digits: Int) {
+/** Finds the products, the charges and the total. [digits] are the decimals of the currency, and [before] what other photos of the same receipt had. */
+class ReceiptParser(private val digits: Int, private val before: Receipt? = null) {
+    /** With what is before. Many tilts read the same. */
+    private val wholes = mutableMapOf<List<Pair<String, Long>>, Receipt>()
+    private val Receipt.whole get() = if (before == null) this else wholes.getOrPut((lines + listOfNotNull(totalAt)).map { it.name to it.amount }) { before.plus(this, 1, ::receipt) }
+    private val Receipt.isRight get() = total != null && whole.balanced
 
     fun parse(page: Page): Receipt {
         if (page.words.isEmpty()) return Receipt(null, emptyList(), emptyList(), null)
         // Straight first, and then more and more tilted to both sides, until the products add up to the total.
         val tilts = sequence { yield(0f); for (i in 1..20) { yield(i * STEP); yield(-i * STEP) } }
-        val read = mutableListOf<Receipt>()
+        val read = mutableListOf<Pair<Float, Receipt>>()
         rightOne(page, tilts.map { it to parse(page, it) }, read)?.let { return it }
         withoutWhatIsBeside(page)?.let { part -> rightOne(part, tilts.map { it to parse(part, it) }, read)?.let { return it } }
-        return withTotalOfOther(read) ?: closest(read)
+        return withTotalOfOther(read.map { it.second }) ?: closest(read, page)
     }
 
     /** The first one that adds up. If its total may be only of a part, it looks for the whole one with the other tilts. All go to [read]. */
-    private fun rightOne(page: Page, all: Sequence<Pair<Float, Receipt>>, read: MutableList<Receipt>): Receipt? {
+    private fun rightOne(page: Page, all: Sequence<Pair<Float, Receipt>>, read: MutableList<Pair<Float, Receipt>>): Receipt? {
         val top = page.words.mapNotNull { w -> amount(w.text)?.takeIf { it.decimals }?.value }.maxOrNull() ?: 0
         val seen = mutableListOf<Pair<Float, Receipt>>()
         for ((tilt, receipt) in all) {
             seen += tilt to receipt
-            read += receipt
-            if (receipt.balanced && (!receipt.mayBePart || receipt.total!! >= top) && seen.none { it.second !== receipt && it.second.balanced }) return receipt
+            read += tilt to receipt
+            if (receipt.isRight && (!receipt.mayBePart || receipt.total!! >= top) && seen.none { it.second !== receipt && it.second.isRight }) return receipt
         }
-        val (tilt, first) = seen.firstOrNull { it.second.balanced } ?: return null
+        val (tilt, first) = seen.firstOrNull { it.second.isRight } ?: return null
         // The same products, but with more charges. A tip that was not there is only a suggestion.
-        val right = seen.map { it.second }.filter { r -> r.balanced && r.items.map { it.amount } == first.items.map { it.amount } && (!r.hasTip || first.hasTip) }.maxBy { it.total!! }
+        val right = seen.map { it.second }.filter { r -> r.isRight && r.items.map { it.amount } == first.items.map { it.amount } && (!r.hasTip || first.hasTip) }.maxBy { it.total!! }
         // The paper may be bent, and what is after have another tilt.
         for ((_, r) in seen) withWhatIsAfter(right, r.lines).let { if (it.total!! > right.total!!) return it }
         val more = right.moreAfter || right.mayBePart && seen.any { (other, r) -> abs(other - tilt) < STEP * 3.5f && r.totalAt?.name?.isOnlyTotal() == true && r.total!! > right.total!! }
@@ -40,17 +44,31 @@ class ReceiptParser(private val digits: Int) {
         val totals = read.filter { it.total != null }.distinctBy { it.total }
         // With less products than others, each name may have the price of the next line and add up by chance.
         val least = maxOf(2, read.filter { it.total != null }.maxOfOrNull { it.items.size } ?: 0)
-        for (receipt in read) if (receipt.total == null) for (total in totals) for (size in receipt.items.size downTo least) {
-            receipt.copy(items = receipt.items.take(size), total = total.total, totalAt = total.totalAt, mayBePart = total.mayBePart).let { if (it.balanced) return it }
+        for (receipt in read) if (receipt.total == null) for (total in totals) for (size in receipt.items.size downTo (if (before == null) least else receipt.items.size)) {
+            receipt.copy(items = receipt.items.take(size), total = total.total, totalAt = total.totalAt, mayBePart = total.mayBePart).let { if (it.isRight) return it }
         }
         return null
     }
 
     /** Some product was misread. More lines are not better if they are the ones after a total that was lost. */
-    private fun closest(read: List<Receipt>): Receipt {
+    private fun closest(tilts: List<Pair<Float, Receipt>>, page: Page): Receipt {
+        val read = tilts.map { it.second }
+        // Without a total, a wrong tilt gives each name the price of the next line and nothing tells.
+        if (read.all { it.total == null }) tiltOfNames(page)?.let { tilt -> return tilts.maxWith(compareBy({ it.second.items.size }, { -abs(it.first - tilt) })).second }
         val most = read.maxOf { it.items.size }
         val found = read.filter { (it.total ?: 0L) > 0 && it.items.size >= maxOf(most - LINES_AFTER_TOTAL, (most + 1) / 2) }.ifEmpty { read }
-        return found.maxWith(compareBy<Receipt> { it.items.size }.thenByDescending { it.error ?: 0L })
+        return found.maxWith(compareBy<Receipt> { it.items.size }.thenByDescending { it.whole.error ?: 0L })
+    }
+
+    /** How tilted the words that are together are. */
+    private fun tiltOfNames(page: Page): Float? {
+        val words = page.words.sortedBy { it.left }
+        return words.mapNotNull { a ->
+            val height = a.bottom - a.top
+            val middle = (a.top + a.bottom) / 2
+            words.filter { b -> b.left >= a.right - height * page.ratio / 2 && b.left - a.right < height * page.ratio && abs((b.top + b.bottom) / 2 - middle) < height / 2 }
+                .minByOrNull { it.left }?.let { b -> ((b.top + b.bottom) / 2 - middle) * page.ratio / ((b.left + b.right - a.left - a.right) / 2) }
+        }.sorted().let { it.getOrNull(it.size / 2) }
     }
 
     /** Without other papers, or columns after the prices. Null if there is nothing there. */
@@ -70,10 +88,10 @@ class ReceiptParser(private val digits: Int) {
         val left = page.words.minOf { it.left }
         val limit = left + (right - left) * 0.75f
         val receipt = parse(lines, limit)
-        if (receipt.balanced) return receipt
+        if (receipt.isRight) return receipt
         // "3 500" may be three of something at 500, or three thousand five hundred. The sum tells.
         val joined = lines.map { withThousands(it) }
-        return if (joined == lines) receipt else parse(joined, limit).takeIf { it.balanced } ?: receipt
+        return if (joined == lines) receipt else parse(joined, limit).takeIf { it.isRight } ?: receipt
     }
 
     private fun parse(lines: List<List<Placed>>, limit: Float): Receipt {

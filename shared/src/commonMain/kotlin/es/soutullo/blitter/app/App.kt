@@ -237,8 +237,11 @@ class App(
     var hasTotal by mutableStateOf(false)
         private set
 
+    /** What the other photos of the same receipt had. */
+    private val before get() = state.waiting.takeIf { (state.screen as? Screen.Camera)?.rest == true }
+
     private fun startReading() {
-        scanner = Scanner(if ((state.screen as Screen.Camera).rest) state.waiting else null, ReceiptParser(money.digits)::receipt)
+        scanner = Scanner(before, ReceiptParser(money.digits)::receipt)
         agreed = null
         sight = Sight.NOTHING
         progress = 0f
@@ -254,7 +257,7 @@ class App(
         }
         failures = 0
         val now = scanner
-        val scan = now.see(ReceiptParser(money.digits).parse(page))
+        val scan = now.see(ReceiptParser(money.digits, before).parse(page))
         now.agreed?.let { agreed = page to it }
         progress = now.progress
         hasTotal = now.hasTotal
@@ -262,9 +265,9 @@ class App(
         return scan
     }
 
-    private fun parsed(photo: Photo) = agreed?.takeIf { it.first === photo.page }?.second ?: ReceiptParser(money.digits).parse(photo.page)
+    private fun parsed(photo: Photo) = agreed?.takeIf { it.first === photo.page }?.second ?: ReceiptParser(money.digits, before).parse(photo.page)
 
-    private fun understood(photo: Photo) = parsed(photo).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
+    private fun understood(photo: Photo) = withTheOthers(parsed(photo))
 
     fun addsUp(photo: Photo?) = photo != null && understood(photo).balanced
 
@@ -275,13 +278,13 @@ class App(
         return if (compareValuesBy(b, a, { it.total != null }, { -(it.error ?: 0) }, { it.items.size }) > 0) second else first
     }
 
-    private fun withWaiting(rest: Receipt) = state.waiting?.plus(rest, state.waitingPhotos.size) ?: rest
+    private fun withTheOthers(read: Receipt) = before?.plus(read, state.waitingPhotos.size, ReceiptParser(money.digits)::receipt) ?: read
 
     fun photoTaken(photo: Photo?) {
         val screen = state.screen as? Screen.Camera ?: return
         if (photo == null) return set(state.copy(overlay = Overlay.NotRead))
         val read = parsed(photo)
-        val all = if (screen.rest) withWaiting(read) else read
+        val all = withTheOthers(read)
         val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
         when {
             // The last part may only have the total.
