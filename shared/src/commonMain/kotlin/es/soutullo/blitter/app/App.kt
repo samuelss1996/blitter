@@ -220,6 +220,8 @@ class App(
     }
 
     private var scanner = Scanner()
+    /** What several readings of the camera say together, with the last one of them, that is the photo. */
+    private var agreed: Pair<Page, Receipt>? = null
     private var failures = 0
     /** Not in [state] because it changes outside the main thread. */
     var sight by mutableStateOf(Sight.NOTHING)
@@ -234,7 +236,8 @@ class App(
         private set
 
     private fun startReading() {
-        scanner = Scanner(if ((state.screen as Screen.Camera).rest) state.waiting else null)
+        scanner = Scanner(if ((state.screen as Screen.Camera).rest) state.waiting else null, ReceiptParser(money.digits)::receipt)
+        agreed = null
         sight = Sight.NOTHING
         progress = 0f
         seen = null
@@ -250,13 +253,16 @@ class App(
         failures = 0
         val now = scanner
         val scan = now.see(ReceiptParser(money.digits).parse(page))
+        now.agreed?.let { agreed = page to it }
         progress = now.progress
         seen = now.best?.let { Seen(it, now.last, page.ratio) }
         sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else Sight.NOTHING
         return scan
     }
 
-    private fun understood(photo: Photo) = ReceiptParser(money.digits).parse(photo.page).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
+    private fun parsed(photo: Photo) = agreed?.takeIf { it.first === photo.page }?.second ?: ReceiptParser(money.digits).parse(photo.page)
+
+    private fun understood(photo: Photo) = parsed(photo).let { if ((state.screen as? Screen.Camera)?.rest == true) withWaiting(it) else it }
 
     fun addsUp(photo: Photo?) = photo != null && understood(photo).balanced
 
@@ -272,7 +278,7 @@ class App(
     fun photoTaken(photo: Photo?) {
         val screen = state.screen as? Screen.Camera ?: return
         if (photo == null) return set(state.copy(overlay = Overlay.NotRead))
-        val read = ReceiptParser(money.digits).parse(photo.page)
+        val read = parsed(photo)
         val all = if (screen.rest) withWaiting(read) else read
         val photos = (if (screen.rest) state.waitingPhotos else emptyList()) + photo.name
         when {

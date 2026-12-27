@@ -25,8 +25,14 @@ data class ReadItem(
 
 data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
 
-/** [totalAt] is the line of the total, if it is in the same photo. */
-data class Receipt(val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?, val totalAt: ReadItem? = null) {
+/**
+ * [totalAt] is the line of the total, if it is in the same photo. When [moreAfter], there is a higher total later, that the
+ * lines do not explain: this one may be only of a part. [lines] are all the ones with a price, whatever they are.
+ */
+data class Receipt(
+    val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?, val totalAt: ReadItem? = null, val moreAfter: Boolean = false,
+    val lines: List<ReadItem> = emptyList(),
+) {
     val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
     /** What the sum lacks or exceeds. */
     val error get() = total?.let { abs(it - sum) }
@@ -56,7 +62,7 @@ data class Receipt(val name: String?, val items: List<ReadItem>, val charges: Li
             items + next.items.drop(repeated).map { it.copy(photo = photo) },
             charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
                 next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
-            next.total ?: total, next.totalAt,
+            next.total ?: total, next.totalAt, next.moreAfter,
         ).withoutIncludedTaxes()
     }
 }
@@ -66,11 +72,16 @@ internal fun similar(a: String, b: String): Boolean {
     val x = a.lowercase().filter { it.isLetterOrDigit() }
     val y = b.lowercase().filter { it.isLetterOrDigit() }
     if (x.isEmpty() || y.isEmpty()) return x == y
+    return lettersInCommon(x, y) * 3 >= maxOf(x.length, y.length) * 2
+}
+
+/** The most that are in both in the same order. */
+internal fun lettersInCommon(x: String, y: String): Int {
     var row = IntArray(y.length + 1)
     for (i in x.indices) {
         val next = IntArray(y.length + 1)
         for (j in y.indices) next[j + 1] = if (x[i] == y[j]) row[j] + 1 else maxOf(row[j + 1], next[j])
         row = next
     }
-    return row[y.length] * 3 >= maxOf(x.length, y.length) * 2
+    return row[y.length]
 }
