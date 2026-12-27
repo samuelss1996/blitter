@@ -17,25 +17,21 @@ class ReceiptParser(private val digits: Int) {
         return withTotalOfOther(read) ?: closest(read)
     }
 
-    /** The first one that adds up or, if there is something more expensive in the page, the one with the highest total: the others may be only of a part. All go to [read]. */
+    /** The first one that adds up. If its total may be only of a part, it looks for the whole one with the other tilts. All go to [read]. */
     private fun rightOne(page: Page, all: Sequence<Pair<Float, Receipt>>, read: MutableList<Receipt>): Receipt? {
-        val amounts = page.words.mapNotNull { w -> amount(w.text)?.takeIf { it.decimals }?.value }
-        val top = amounts.maxOrNull() ?: 0
+        val top = page.words.mapNotNull { w -> amount(w.text)?.takeIf { it.decimals }?.value }.maxOrNull() ?: 0
         val seen = mutableListOf<Pair<Float, Receipt>>()
-        /** The same products as the first one, but with more charges. A tip that was not there is only a suggestion. */
-        fun right() = seen.firstOrNull { it.second.balanced }?.let { first ->
-            seen.filter { (_, r) -> r.balanced && r.items.map { it.amount } == first.second.items.map { it.amount } && (!r.hasTip || first.second.hasTip) }.maxByOrNull { it.second.total!! } ?: first
-        }
         for ((tilt, receipt) in all) {
             seen += tilt to receipt
             read += receipt
-            if (receipt.balanced && receipt.total!! >= top && right()?.second === receipt) return receipt
+            if (receipt.balanced && (!receipt.mayBePart || receipt.total!! >= top) && seen.none { it.second !== receipt && it.second.balanced }) return receipt
         }
-        val (tilt, right) = right() ?: return null
+        val (tilt, first) = seen.firstOrNull { it.second.balanced } ?: return null
+        // The same products, but with more charges. A tip that was not there is only a suggestion.
+        val right = seen.map { it.second }.filter { r -> r.balanced && r.items.map { it.amount } == first.items.map { it.amount } && (!r.hasTip || first.hasTip) }.maxBy { it.total!! }
         // The paper may be bent, and what is after have another tilt.
         for ((_, r) in seen) withWhatIsAfter(right, r.lines).let { if (it.total!! > right.total!!) return it }
-        // Twice: as the real total and as what was paid.
-        val more = right.moreAfter || amounts.any { a -> a > right.total!! && amounts.count { it == a } > 1 } || seen.any { (other, r) -> abs(other - tilt) < STEP * 3.5f && r.totalAt?.name?.isOnlyTotal() == true && r.total!! > right.total!! }
+        val more = right.moreAfter || right.mayBePart && seen.any { (other, r) -> abs(other - tilt) < STEP * 3.5f && r.totalAt?.name?.isOnlyTotal() == true && r.total!! > right.total!! }
         return if (more) right.copy(moreAfter = true) else right
     }
 
@@ -45,7 +41,7 @@ class ReceiptParser(private val digits: Int) {
         // With less products than others, each name may have the price of the next line and add up by chance.
         val least = maxOf(2, read.filter { it.total != null }.maxOfOrNull { it.items.size } ?: 0)
         for (receipt in read) if (receipt.total == null) for (total in totals) for (size in receipt.items.size downTo least) {
-            receipt.copy(items = receipt.items.take(size), total = total.total, totalAt = total.totalAt).let { if (it.balanced) return it }
+            receipt.copy(items = receipt.items.take(size), total = total.total, totalAt = total.totalAt, mayBePart = total.mayBePart).let { if (it.balanced) return it }
         }
         return null
     }
@@ -104,7 +100,7 @@ class ReceiptParser(private val digits: Int) {
         val totals = mutableListOf<Receipt>()
         for (item in lines) when {
             item.name.isSubtotal() -> {}
-            item.name.isTotal() -> totals += Receipt(title, items.toList(), charges.toList(), item.amount, item).withoutIncludedTaxes()
+            item.name.isTotal() -> totals += Receipt(title, items.toList(), charges.toList(), item.amount, item, mayBePart = item.name.isTotalOfAPart()).withoutIncludedTaxes()
             item.amount == 0L -> {}
             item.amount < 0 || item.name.has(DISCOUNT) && !offersAreProducts -> charges += ReadCharge(ChargeKind.DISCOUNT, item.copy(amount = -abs(item.amount)))
             item.name.has(SERVICE) -> charges += ReadCharge(ChargeKind.SERVICE, item)
@@ -118,23 +114,27 @@ class ReceiptParser(private val digits: Int) {
 
     /** "Total food 29,73", "Delivery 1,49", "Total 31,22": the real one is the last. */
     private fun withWhatIsAfter(first: Receipt, lines: List<ReadItem>): Receipt {
+        if (!first.mayBePart) return first
         var receipt = first
         val between = mutableListOf<ReadItem>()
         for (line in lines.dropWhile { !it.name.isTotal() || it.amount != first.total }.drop(1)) when {
             line.name.isSubtotal() || line.amount == 0L -> {}
-            // Some receipts suggest how much to leave, and what it would be then.
-            line.name.has(TIP) -> return receipt
+            // How it was paid, or how much they suggest to leave: there is nothing else to pay.
+            line.name.has(TIP) || line.name.has(PAID) -> return receipt
             !line.name.isTotal() -> between += line
             !line.name.isOnlyTotal() || line.amount == receipt.total -> {}
             between.isNotEmpty() && receipt.total!! + between.sumOf { it.amount } == line.amount -> {
                 val more = between.map { ReadCharge(if (it.amount < 0) ChargeKind.DISCOUNT else if (it.name.has(TAX) && !it.name.has(SERVICE)) ChargeKind.TAX else ChargeKind.SERVICE, it) }
-                receipt = receipt.copy(charges = receipt.charges + more, total = line.amount, totalAt = line, moreAfter = false)
+                receipt = receipt.copy(charges = receipt.charges + more, total = line.amount, totalAt = line, moreAfter = false, mayBePart = line.name.isTotalOfAPart())
                 between.clear()
             }
             line.amount > receipt.total!! -> receipt = receipt.copy(moreAfter = true)
         }
         return receipt
     }
+
+    /** "Total food" may have more after it, but just "Total" is the end: what comes later is the cash, the points... */
+    private fun String.isTotalOfAPart() = lowercase().replace(TOTAL, " ").split(NOT_LETTERS).any { it.length > 2 && it !in PLAIN }
 
     private val Receipt.hasTip get() = charges.any { it.item.name.has(TIP) }
 
@@ -300,6 +300,11 @@ class ReceiptParser(private val digits: Int) {
         val SERVICE = words("service", "servicio", "servizo", "serviço", "servizio", "coperto", "cubierto", "couvert", "gratuity", "tip", "propina", "gorjeta", "svc", "obsługa", "taxa de serviço",
             "coste de gesti[oó]n", "custe de xesti[oó]n", "(?:gastos|coste|custo|gastos) d[eo] env[ií]o", "env[ií]o", "taxa de entrega", "delivery", "delivery fee", "shipping", "livraison", "liefergebühr", "consegna")
         val TIP = words("tip", "tips", "gratuity", "propina", "gorjeta", "trinkgeld", "pourboire", "mancia")
+        val PAID = words("efectivo", "entregado", "recibido", "pagado", "cambio", "devoluci[oó]n", "tarjeta", "tarxeta", "cash", "change", "card", "paid", "tendered", "visa", "mastercard",
+            "dinheiro", "numer[aá]rio", "troco", "cart[aã]o", "pago", "contanti", "resto", "carta", "esp[eè]ces", "rendu", "carte", "gegeben", "bar", "rückgeld", "karte")
+        /** With "Total", they do not say that it is only of a part. */
+        val PLAIN = setOf("eur", "euro", "euros", "usd", "gbp", "importe", "pagar", "factura", "ticket", "cuenta", "conta", "iva", "incl", "incluido", "incluído", "amount", "due", "bill", "general", "geral", "ttc")
+        val NOT_LETTERS = Regex("[^\\p{L}]+")
         val DISCOUNT = words("discount", "descuento", "desconto", "dto\\.?", "dcto\\.?", "sconto", "remise", "rabatt?", "coupon", "cup[oó]n", "vale", "promo\\p{L}*", "zniżka")
     }
 }
