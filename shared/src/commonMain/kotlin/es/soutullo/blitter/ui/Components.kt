@@ -308,7 +308,7 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
 @Composable
 private fun textOf(m: Message): String = when (m) {
     is Message.LineGone -> stringResource(Res.string.line_gone, m.name)
-    is Message.PersonGone -> if (m.person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, m.person.name)
+    is Message.PersonGone -> outOfTheBill(m.person)
     is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, m.from.name)
     Message.CopyRemoved -> stringResource(Res.string.copy_removed)
     Message.AllMarked -> stringResource(Res.string.all_marked)
@@ -323,6 +323,13 @@ private fun textOf(m: Message): String = when (m) {
 /** "you" for oneself, or the name. */
 @Composable
 fun called(person: Person) = if (person.isMe) stringResource(Res.string.you) else person.name
+
+@Composable
+fun outOfTheBill(person: Person) = if (person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, person.name)
+
+/** The name of all that someone who is not in the bill any more took. */
+@Composable
+fun leftBy(person: Person) = if (person.isMe) stringResource(Res.string.left_by_me) else stringResource(Res.string.left_by, person.name)
 
 /** "Ana, Brais and 2 more". */
 @Composable

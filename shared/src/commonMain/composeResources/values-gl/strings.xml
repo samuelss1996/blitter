@@ -122,6 +122,17 @@
     <string name="correct">Corrixir</string>
     <string name="remove_person">Quitar a %1$s</string>
     <string name="remove_you">Quitarte a ti</string>
+    <string name="remove_question">Pagaba %1$s. Que facemos con iso?</string>
+    <string name="remove_question_you">Pagabas %1$s. Que facemos con iso?</string>
+    <string name="share_shared">Repartir o que compartía</string>
+    <string name="share_shared_you">Repartir o que compartías</string>
+    <string name="share_shared_help">%1$s, entre quen o compartía. O que era só seu, %2$s, repártelo ti.</string>
+    <string name="share_shared_help_you">%1$s, entre quen o compartía. O que era só teu, %2$s, repártelo ti.</string>
+    <string name="share_with_others">Repartilo entre os demais</string>
+    <string name="share_with_others_help">Cada cousa, entre quen a compartía.</string>
+    <string name="share_with_others_help_you">Cada cousa, entre quen a compartía.</string>
+    <string name="choose_payer">Elixir quen o paga</string>
+    <string name="choose_payer_help">Os %1$s, unha ou varias persoas.</string>
     <string name="copied_from">Copiado de %1$s</string>
     <string name="copied_from_you">Copiado de ti</string>
     <string name="copy_removed">Selección quitada</string>
@@ -130,8 +141,16 @@
     <string name="last_step">Último paso</string>
     <string name="rest_title">Queda isto</string>
     <string name="rest_help">Se algo é de alguén, tócao.</string>
+    <string name="rest_help_gone">Tócao para elixir quen o paga.</string>
     <string name="share_all">Repartir entre todos</string>
+    <string name="share_all_others">Repartir entre os demais</string>
     <string name="whose">De quen é? %1$s</string>
+    <string name="among_others">Entre os demais</string>
+    <string name="left_by">O de %1$s</string>
+    <string name="left_by_me">O meu</string>
+    <string name="who_pays">Quen paga o de %1$s?</string>
+    <string name="who_pays_you">Quen paga o teu?</string>
+    <string name="products_and_amount">%1$s, %2$s</string>
     <string name="ad_help">Blitter é de balde grazas a este anuncio</string>
     <string name="remove_ads_and_wait">Quitar os anuncios e a espera</string>
     <string name="see_bill_in">Ver a conta en %1$d</string>
@@ -246,5 +265,9 @@
     <plurals name="shares">
         <item quantity="one">%1$d parte</item>
         <item quantity="other">%1$d partes</item>
+    </plurals>
+    <plurals name="products">
+        <item quantity="one">%1$d produto</item>
+        <item quantity="other">%1$d produtos</item>
     </plurals>
 </resources>

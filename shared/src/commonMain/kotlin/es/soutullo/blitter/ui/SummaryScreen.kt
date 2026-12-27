@@ -109,6 +109,7 @@ fun SummaryScreen(app: App, platform: Platform) {
                 when (overlay) {
                     Overlay.Tip -> TipSheet(seen, bill, whole)
                     Overlay.Menu -> Menu(seen)
+                    is Overlay.Remove -> seen.state.bill?.people?.firstOrNull { it.id == overlay.person }?.let { RemoveSheet(seen, it) }
                     else -> {}
                 }
             }
@@ -134,10 +135,10 @@ fun SummaryScreen(app: App, platform: Platform) {
             val roomy = !isShort() && !bigLetters() && whole.charges.size <= 2
             val scroll = rememberScrollState()
             Column(Modifier.weight(1f, fill = false).fading(scroll, colors.ticket).verticalScroll(scroll)) {
-                val tip = app.tipName(bill)
+                val nameOf = app.rowNames(bill)
                 Column(Modifier.noting { sizes.people = it }) {
                     Rows(bill.people.map { Part(it, split) }, { it.person.id }) { (person, split) ->
-                        PersonPart(app.whileOn(app.state.bill?.people.orEmpty().any { it.id == person.id }), split, person, tip, sizes) { share(person.id) }
+                        PersonPart(app.whileOn(app.state.bill?.people.orEmpty().any { it.id == person.id }), split, person, nameOf, sizes) { share(person.id) }
                     }
                 }
                 if (!roomy) sums()
@@ -221,7 +222,7 @@ private fun Leading(modifier: Modifier, name: @Composable () -> Unit) = Layout({
 private data class Part(val person: Person, val split: Split)
 
 @Composable
-private fun PersonPart(app: App, split: Split, person: Person, tip: String, sizes: Sizes, share: () -> Unit) {
+private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> String, sizes: Sizes, share: () -> Unit) {
     val id = person.id
     val open = app.state.expanded == id
     Column(Modifier.fillMaxWidth()) {
@@ -244,7 +245,7 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, size
             if (own.isEmpty()) Printed(stringResource(Res.string.nothing), Modifier.padding(start = 38.dp), 13.5f)
             for (row in own) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) {
                 Printed(sharesText(row), Modifier.widthIn(min = 36.dp), 13.5f, colors.faded)
-                Printed(app.nameOf(row, tip), Modifier.weight(1f), 13.5f)
+                Printed(nameOf(row), Modifier.weight(1f), 13.5f)
                 Printed(app.money.text(row.amount), size = 13.5f)
             }
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -261,12 +262,51 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, size
     }
 }
 
-fun sharesText(row: Own) = if (row is Own.Product && row.shares < row.of) "${row.shares}/${row.of}" else ""
+/** What to do with what someone took. It only talks about money: there may be many products, shared with different people. */
+@Composable
+private fun BoxScope.RemoveSheet(app: App, person: Person) = Sheet(
+    if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name), { app.show(null) }, ticket = false,
+) {
+    val left = remember(app.state.bill, person.id) { app.leftBy(person.id) }
+    val me = person.isMe
+    val all = app.money.text(left.all)
+    Say(stringResource(if (me) Res.string.remove_question_you else Res.string.remove_question, all), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+    Column {
+        if (left.anyAlone) Way(
+            stringResource(if (me) Res.string.share_shared_you else Res.string.share_shared),
+            stringResource(if (me) Res.string.share_shared_help_you else Res.string.share_shared_help, app.money.text(left.shared), app.money.text(left.alone)),
+        ) { app.removeSharing(person.id) }
+        else Way(stringResource(Res.string.share_with_others), stringResource(if (me) Res.string.share_with_others_help_you else Res.string.share_with_others_help)) { app.removeSharing(person.id) }
+        Way(stringResource(Res.string.choose_payer), stringResource(Res.string.choose_payer_help, all)) { app.removeChoosing(person.id) }
+    }
+    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+}
 
-fun App.nameOf(row: Own, tip: String) = when (row) {
-    is Own.Product -> row.line.product
-    is Own.Extra -> label(row.charge)
-    is Own.TipPart -> tip
+/** One of the answers, and what will happen with it. */
+@Composable
+private fun Way(name: String, help: String, action: () -> Unit) = Column(
+    Modifier.fillMaxWidth().tap(action = action).solidLine(colors.hairline, 1.dp).heightIn(min = 58.dp).padding(horizontal = 2.dp, vertical = 11.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+) { Say(name, size = 16.5f, weight = FontWeight.SemiBold); Say(help, size = 14f, color = colors.faded) }
+
+fun sharesText(row: Own) = when {
+    row is Own.Product && row.shares < row.of -> "${row.shares}/${row.of}"
+    row is Own.Left && row.of > 1 -> "1/${row.of}"
+    else -> ""
+}
+
+/** How to call each row of what a person pays. */
+@Composable
+fun App.rowNames(bill: Bill): (Own) -> String {
+    val tip = tipName(bill)
+    val left = bill.gone.associate { it.person.id to leftBy(it.person) }
+    return remember(this, tip, left) { { row ->
+        when (row) {
+            is Own.Product -> row.line.product
+            is Own.Extra -> label(row.charge)
+            is Own.TipPart -> tip
+            is Own.Left -> left[row.person.id] ?: row.person.name
+        }
+    } }
 }
 
 @Composable

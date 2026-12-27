@@ -13,6 +13,7 @@ import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.receipt.Scan
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
+import es.soutullo.blitter.model.Own
 import es.soutullo.blitter.model.PersonKind
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.Step
@@ -524,15 +525,20 @@ class AppTest {
         toggle(line("Pan")); pickDone()
         assertEquals(3, bill.lines[1].shares.size)
         assertEquals(0, Split(bill).pending)
-        val before = bill
         val carme = bill.people[2]
+        correct(carme.id); toggle(line("Pan")); pickDone()
+        val before = bill
         expand(carme.id); removeFromBill(carme.id)
-        // The wine was only hers.
+        // She only had the wine, and nobody else did.
         assertEquals(carme, (state.screen as Screen.Rest).leaving?.person)
         assertEquals(1_200, Split(bill).pending)
         assertEquals(4_950, Split(bill).whole.total)
+        // Going back, it is still pending.
         back()
         assertEquals(Screen.Summary, state.screen)
+        assertEquals(1_200, Split(bill).pending)
+        assertEquals(Message.PersonGone(carme), state.undo?.message)
+        undo()
         assertEquals(before, bill)
         assertEquals(carme.id, state.expanded)
         removeFromBill(carme.id); shareRest()
@@ -548,6 +554,108 @@ class AppTest {
         assertTrue(diego !in bill.people)
         undo()
         assertEquals(before, bill)
+    }
+
+    /** Pulpo for the three, bread for Brais and Carme, and wine only for Carme. */
+    private fun App.shared() = apply {
+        picking()
+        toggle(line("Pulpo")); pickDone(); toggle(line("Pulpo")); toggle(line("Pan")); pickDone(); toggleAll(); pickDone()
+        assertEquals(listOf(1_100L, 1_325, 2_525), Split(bill).pays.values.toList())
+    }
+
+    @Test
+    fun removingSomeoneWhoShared() = with(app()) {
+        shared()
+        val (ana, brais, carme) = bill.people
+        val before = bill
+        removeFromBill(carme.id)
+        assertEquals(Overlay.Remove(carme.id), state.overlay)
+        assertEquals(before, bill)
+        val left = leftBy(carme.id)
+        assertEquals(listOf(1_325L, 1_200, 2_525), listOf(left.shared, left.alone, left.all))
+        assertTrue(left.anyAlone)
+        // What they shared, for those who shared it.
+        removeSharing(carme.id)
+        assertEquals(Screen.Summary, state.screen)
+        assertNull(state.overlay)
+        assertEquals(listOf(1_650L, 2_100), Split(bill).pays.values.toList())
+        assertEquals(1_200, Split(bill).missing)
+        undo()
+        assertEquals(before, bill)
+        // Everything pending, until someone pays for it.
+        removeChoosing(carme.id)
+        assertEquals(Overlay.WhoPays(carme.id), state.overlay)
+        assertEquals(listOf(1_100L, 1_325), Split(bill).pays.values.toList())
+        assertEquals(2_525, Split(bill).missing)
+        assertEquals(4_950, Split(bill).whole.total)
+        paysFor(carme.id, brais.id); paysFor(carme.id, ana.id)
+        back()
+        assertTrue(state.screen is Screen.Rest)
+        // It is not lost by going back.
+        back()
+        assertEquals(Screen.Summary, state.screen)
+        assertEquals(2_525, Split(bill).missing)
+        sharePending(); shareRest()
+        assertEquals(listOf(2_363L, 2_587), Split(bill).pays.values.toList())
+        assertEquals(Own.Left(carme, 2, 1_262), Split(bill).own(brais.id).last())
+        assertTrue(Split(bill).isComplete)
+        // If one of them leaves too, the other one pays for it.
+        removeFromBill(ana.id)
+        assertEquals(listOf(brais), bill.people)
+        assertEquals(4_950, Split(bill).pays.getValue(brais.id))
+        assertTrue(Split(bill).isComplete)
+    }
+
+    @Test
+    fun whatSomeoneLeftForTheOthers() = with(app()) {
+        shared()
+        val (_, _, carme) = bill.people
+        removeChoosing(carme.id); shareRest()
+        // The same as if she had never been here, and the wine for everyone.
+        assertEquals(listOf(2_250L, 2_700), Split(bill).pays.values.toList())
+        assertTrue(bill.gone.isEmpty())
+        assertEquals(Message.PersonGone(carme), state.undo?.message)
+        undo()
+        assertEquals(carme, bill.people.last())
+    }
+
+    /** When the one who pays for someone who left leaves too, it is pending again. */
+    @Test
+    fun removingWhoPaysForSomeone() = with(app()) {
+        shared()
+        val (ana, brais, carme) = bill.people
+        addLate("Diego"); pickDone()
+        removeChoosing(carme.id); paysFor(carme.id, bill.people.last().id); shareRest()
+        assertEquals(listOf(1_100L, 1_325, 2_525), Split(bill).pays.values.toList())
+        removeFromBill(bill.people.last().id)
+        assertEquals(carme, Split(bill).pendingGone.single().person)
+        assertEquals(2_525, Split(bill).missing)
+        paysFor(carme.id, ana.id); shareRest()
+        assertEquals(mapOf(ana.id to 3_625L, brais.id to 1_325L), Split(bill).pays)
+        // Going back in a bill that was just made, it can be chosen again.
+        back()
+        assertEquals(Screen.Rest(), state.screen)
+        assertEquals(listOf(ana.id), Split(bill).pendingGone.single().payers)
+        shareRest()
+        assertEquals(3_625, Split(bill).pays.getValue(ana.id))
+    }
+
+    /** With only another person there is nothing to ask, and nothing either for someone who took nothing. */
+    @Test
+    fun removingWithoutQuestions() = with(app()) {
+        picking("Ana", "Brais", "Carme")
+        toggleAll(); pickDone(); toggle(line("Pulpo")); pickDone(); pickDone()
+        val before = bill
+        val (ana, brais, carme) = bill.people
+        removeFromBill(carme.id)
+        assertEquals(Message.PersonGone(carme), state.undo?.message)
+        assertEquals(listOf(ana, brais), bill.people)
+        removeFromBill(ana.id)
+        assertEquals(Screen.Summary, state.screen)
+        assertEquals(mapOf(brais.id to 4_950L), Split(bill).pays)
+        assertTrue(Split(bill).isComplete)
+        undo(); undo()
+        assertEquals(before.people - carme, bill.people)
     }
 
     @Test
@@ -896,10 +1004,10 @@ class AppTest {
                 app.step(r, texts.any()!!) { it.any() }
                 app.state.bill?.let { b ->
                     val split = Split(b)
-                    if (b.lines.all { it.amount >= 0 }) assertEquals(split.total, split.pays.values.sum(), "seed $seed")
-                    assertEquals(b.productsTotal, split.subtotal + split.pending)
-                    if (b.people.isNotEmpty()) assertEquals(0, split.whole.pending)
-                    val ids = b.lines.map { it.id } + b.charges.map { it.id } + b.people.map { it.id }
+                    if (b.lines.all { it.amount >= 0 }) assertEquals(split.total, split.pays.values.sum() + split.pendingGone.sumOf { split.owes(it) }, "seed $seed")
+                    assertEquals(b.productsTotal, split.subtotal + split.pendingLines.sumOf { it.amount })
+                    if (b.people.isNotEmpty()) assertTrue(split.whole.pendingLines.isEmpty())
+                    val ids = b.lines.map { it.id } + b.charges.map { it.id } + b.sharers.map { it.id }
                     assertEquals(ids.distinct(), ids)
                     assertTrue(ids.all { it < b.nextId })
                 }
@@ -911,7 +1019,7 @@ class AppTest {
     }
 
     private fun App.step(r: Random, text: String, any: (List<Int>) -> Int?) {
-        if (r.nextInt(12) == 0) return beforeThis().let { there -> back(); if (!still) assertEquals(there, state) }
+        if (r.nextInt(12) == 0) return beforeThis().let { there -> back(); if (!still) { assertEquals(there.copy(undo = null), state.copy(undo = null)); assertEquals(there.undo?.message, state.undo?.message) } }
         if (r.nextInt(12) == 0) return undo()
         if (r.nextInt(60) == 0) { photoComing(); return if (r.nextBoolean()) photoGiven(listOf(null, Photo("a", page(*receipt)), Photo("a", page("Hola")))[r.nextInt(3)]) else Unit }
         when (val o = state.overlay) {
@@ -947,11 +1055,15 @@ class AppTest {
                     4 -> toggleAll(); 5 -> any(examples.map { it.id })?.let { id -> copy(examples.first { it.id == id }) }; else -> pickDone()
                 }
             }
-            is Screen.Rest -> Split(bill).pendingLines.firstOrNull().let { if (it != null && r.nextBoolean()) show(Overlay.WhoTook(it.id)) else shareRest() }
+            is Screen.Rest -> when (r.nextInt(4)) {
+                0 -> Split(bill).pendingLines.firstOrNull()?.let { show(Overlay.WhoTook(it.id)) }
+                1, 2 -> Split(bill).pendingGone.randomOrNull(r)?.let { paysFor(it.person.id, any(bill.people.map { it.id })) }
+                else -> shareRest()
+            }
             is Screen.Ad -> { adSecond(); adDone() }
             Screen.Summary -> when (r.nextInt(12)) {
                 0 -> any(bill.people.map { it.id })?.let { correct(it) }; 1 -> sharePending(); 2 -> addPerson(); 3 -> amend(); 4 -> duplicate(); 5 -> delete(); 6 -> tipAmount(text); 7 -> tipTotal(text)
-                8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it); if (r.nextBoolean()) removeFromBill(it) }; else -> finish()
+                8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it); if (r.nextBoolean()) { removeFromBill(it); (state.overlay as? Overlay.Remove)?.let { o -> if (r.nextInt(3) == 0) removeSharing(o.person) else removeChoosing(o.person) } } }; else -> finish()
             }
             Screen.AddPerson -> addLate(text)
             Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); in 6..9 -> trash(); else -> defaultTip(text) }

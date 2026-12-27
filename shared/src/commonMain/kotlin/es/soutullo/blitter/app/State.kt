@@ -30,7 +30,7 @@ sealed interface Screen {
     data class Currency(val from: Screen) : Screen
 }
 
-/** Someone being removed from the bill, that left something without anyone, and the bill with them. */
+/** Someone just removed from the bill, that left something to share, and the bill with them. */
 data class Leaving(val person: Person, val before: Bill)
 
 /** What the camera has in front. */
@@ -44,6 +44,10 @@ sealed interface Overlay {
     data object NotRead : Overlay
     data class Photo(val index: Int = 0) : Overlay
     data class WhoTook(val line: Int) : Overlay
+    /** Choosing who pays for what someone who left took. */
+    data class WhoPays(val person: Int) : Overlay
+    /** What to do with what someone took, before removing them. */
+    data class Remove(val person: Int) : Overlay
     /** Choosing whose products to copy. */
     data object SameAs : Overlay
     data object Tip : Overlay

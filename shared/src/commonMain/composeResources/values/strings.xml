@@ -136,6 +136,17 @@
     <string name="correct">Correct</string>
     <string name="remove_person">Remove %1$s</string>
     <string name="remove_you">Remove yourself</string>
+    <string name="remove_question">They were paying %1$s. What do we do with that?</string>
+    <string name="remove_question_you">You were paying %1$s. What do we do with that?</string>
+    <string name="share_shared">Split what they shared</string>
+    <string name="share_shared_you">Split what you shared</string>
+    <string name="share_shared_help">%1$s, between those who shared it. What was only theirs, %2$s, is up to you.</string>
+    <string name="share_shared_help_you">%1$s, between those who shared it. What was only yours, %2$s, is up to you.</string>
+    <string name="share_with_others">Split it between the others</string>
+    <string name="share_with_others_help">Each thing, between those who shared it with them.</string>
+    <string name="share_with_others_help_you">Each thing, between those who shared it with you.</string>
+    <string name="choose_payer">Choose who pays for it</string>
+    <string name="choose_payer_help">All %1$s, one or several people.</string>
     <string name="copied_from">Copied from %1$s</string>
     <string name="copied_from_you">Copied from you</string>
     <string name="copy_removed">Selection removed</string>
@@ -146,8 +157,16 @@
     <string name="last_step">Last step</string>
     <string name="rest_title">This is left</string>
     <string name="rest_help">If something belongs to someone, tap it.</string>
+    <string name="rest_help_gone">Tap it to choose who pays.</string>
     <string name="share_all">Split between everyone</string>
+    <string name="share_all_others">Split between the others</string>
     <string name="whose">Whose is it? %1$s</string>
+    <string name="among_others">The others</string>
+    <string name="left_by">What %1$s had</string>
+    <string name="left_by_me">What I had</string>
+    <string name="who_pays">Who pays for what %1$s had?</string>
+    <string name="who_pays_you">Who pays for what you had?</string>
+    <string name="products_and_amount">%1$s, %2$s</string>
 
     <!-- The ad -->
     <string name="ad_help">Blitter is free thanks to this ad</string>
@@ -270,5 +289,9 @@
     <plurals name="shares">
         <item quantity="one">%1$d share</item>
         <item quantity="other">%1$d shares</item>
+    </plurals>
+    <plurals name="products">
+        <item quantity="one">%1$d product</item>
+        <item quantity="other">%1$d products</item>
     </plurals>
 </resources>

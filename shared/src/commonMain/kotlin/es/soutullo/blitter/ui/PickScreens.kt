@@ -56,7 +56,7 @@ fun PickScreen(app: App) {
     val person = bill.people.getOrNull(screen.index) ?: return
     val me = person.isMe
     val next = bill.people.getOrNull(screen.index + 1)
-    val pending = remember(bill) { Split(bill).pendingLines.isNotEmpty() }
+    val pending = remember(bill) { !Split(bill).isComplete }
     // Each person starts at the top of the list.
     key(person.id) {
         val title = if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, person.name)
@@ -194,7 +194,7 @@ private fun Step(icon: Icon, label: String, shares: String, useful: Boolean = tr
 private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int, counting: Boolean): String {
     if (line.everyone) return stringResource(Res.string.among_all)
     val shares = bill.sharesOf(line)
-    val others = bill.people.filter { it.id != person && it.id in shares }
+    val others = bill.sharers.filter { it.id != person && it.id in shares }
     val own = if (mine > 1 && !counting) pluralStringResource(Res.plurals.shares, mine, mine) else ""
     if (others.isEmpty()) return own
     val count = shares.values.any { it > 1 }
@@ -213,46 +213,72 @@ private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int, counting: Bo
 @Composable
 fun RestScreen(app: App) {
     val bill = app.state.bill ?: return
-    val pending = remember(bill) { Split(bill).pendingLines }
+    val split = remember(bill) { Split(bill) }
+    val pending = split.pendingLines
+    val gone = split.pendingGone
     val title = stringResource(Res.string.rest_title)
     Page(
         title,
         header = {
             val leaving = (app.state.screen as? Screen.Rest)?.leaving?.person
-            TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else if (leaving.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, leaving.name))
+            TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else outOfTheBill(leaving))
             Title(title, Modifier.padding(bottom = 0.dp))
-            Say(stringResource(Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
+            Say(stringResource(if (pending.isEmpty() && gone.isNotEmpty()) Res.string.rest_help_gone else Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
         },
         footer = {
-            Footer(app) { MainButton(stringResource(if (pending.any { !it.rest.isNullOrEmpty() }) Res.string.split_anyway else Res.string.share_all)) { app.shareRest() } }
+            val chosen = pending.any { !it.rest.isNullOrEmpty() } || gone.any { it.payers.isNotEmpty() }
+            Footer(app) { MainButton(stringResource(if (chosen) Res.string.split_anyway else if (pending.isEmpty()) Res.string.share_all_others else Res.string.share_all)) { app.shareRest() } }
         },
         over = {
             OnTop(app) { seen, overlay ->
-                val line = (overlay as? Overlay.WhoTook)?.let { seen.state.bill?.line(it.line) }
-                if (line != null) Sheet(stringResource(Res.string.whose, line.product), { seen.show(null) }) {
-                    val chosen = line.rest.orEmpty()
-                    val columns = if (bigLetters()) 2 else 3
-                    Choice(stringResource(Res.string.among_all), chosen.isEmpty(), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { seen.giveTo(line.id, null) }
-                    for (row in bill.people.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        for (p in row) Choice(p.name, p.id in chosen, Modifier.weight(1f).heightIn(min = 48.dp), several = true) { seen.giveTo(line.id, p.id) }
-                        repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                val now = seen.state.bill
+                when (overlay) {
+                    is Overlay.WhoTook -> now?.line(overlay.line)?.let { line ->
+                        WhoSheet(seen, now, stringResource(Res.string.whose, line.product), stringResource(Res.string.among_all), line.rest.orEmpty()) { seen.giveTo(line.id, it) }
                     }
-                    MainButton(stringResource(Res.string.done)) { seen.show(null) }
+                    is Overlay.WhoPays -> now?.gone?.firstOrNull { it.person.id == overlay.person }?.let { (person, payers) ->
+                        val question = if (person.isMe) stringResource(Res.string.who_pays_you) else stringResource(Res.string.who_pays, person.name)
+                        WhoSheet(seen, now, question, stringResource(Res.string.among_others), payers) { seen.paysFor(person.id, it) }
+                    }
+                    else -> {}
                 }
             }
         },
     ) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 6.dp)) {
+            items(gone, key = { it.person.id }) { g ->
+                val products = bill.lines.count { g.person.id in bill.sharesOf(it) }
+                val what = stringResource(Res.string.products_and_amount, pluralStringResource(Res.plurals.products, products, products), app.money.text(split.owes(g)))
+                LeftRow(leftBy(g.person), what, bill, g.payers, stringResource(Res.string.among_others)) { app.show(Overlay.WhoPays(g.person.id)) }
+            }
             items(pending, key = { it.id }) { line ->
-                val names = bill.people.filter { it.id in line.rest.orEmpty() }.map { it.name }
-                val who = if (names.isEmpty()) stringResource(Res.string.among_all) else joined(names)
-                val big = bigLetters()
-                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.WhoTook(line.id)) }.heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Printed(line.name, lines = 2); Printed(app.money.text(line.amount), size = 12.5f, color = colors.faded); if (big) Say(who, size = 14.5f, color = colors.pen, weight = FontWeight.SemiBold, lines = 2) }
-                    if (!big) Say(who, Modifier.widthIn(max = 170.dp).padding(start = 10.dp), 14.5f, colors.pen, FontWeight.SemiBold, lines = 1)
-                    Box(Modifier.width(18.dp)) { Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
-                }
+                LeftRow(line.name, app.money.text(line.amount), bill, line.rest.orEmpty(), stringResource(Res.string.among_all)) { app.show(Overlay.WhoTook(line.id)) }
             }
         }
     }
+}
+
+/** Something nobody has yet, and who is going to have it. */
+@Composable
+private fun LeftRow(name: String, about: String, bill: Bill, chosen: List<Int>, nobody: String, onTap: () -> Unit) {
+    val names = bill.people.filter { it.id in chosen }.map { it.name }
+    val who = if (names.isEmpty()) nobody else joined(names)
+    val big = bigLetters()
+    Row(Modifier.fillMaxWidth().tap(action = onTap).heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Printed(name, lines = 2); Printed(about, size = 12.5f, color = colors.faded); if (big) Say(who, size = 14.5f, color = colors.pen, weight = FontWeight.SemiBold, lines = 2) }
+        if (!big) Say(who, Modifier.widthIn(max = 170.dp).padding(start = 10.dp), 14.5f, colors.pen, FontWeight.SemiBold, lines = 1)
+        Box(Modifier.width(18.dp)) { Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
+    }
+}
+
+/** Choosing one or several people, or [nobody] in particular. */
+@Composable
+private fun BoxScope.WhoSheet(app: App, bill: Bill, title: String, nobody: String, chosen: List<Int>, choose: (Int?) -> Unit) = Sheet(title, { app.show(null) }) {
+    val columns = if (bigLetters()) 2 else 3
+    Choice(nobody, chosen.isEmpty(), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { choose(null) }
+    for (row in bill.people.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        for (p in row) Choice(p.name, p.id in chosen, Modifier.weight(1f).heightIn(min = 48.dp), several = true) { choose(p.id) }
+        repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+    }
+    MainButton(stringResource(Res.string.done)) { app.show(null) }
 }
