@@ -125,9 +125,8 @@
     <string name="among_all">Everyone</string>
     <string name="fewer">Fewer shares of %1$s</string>
     <string name="more">More shares of %1$s</string>
-    <string name="say_shares">Say how much they had</string>
-    <string name="say_shares_you">Say how much you had</string>
-    <string name="hide_shares">Hide quantities</string>
+    <string name="say_shares">Not split equally?</string>
+    <string name="hide_shares">Hide shares</string>
     <string name="next_person">Next: %1$s</string>
     <string name="next_you">Next: you</string>
     <string name="see_rest">See what is left</string>
@@ -180,7 +179,6 @@
     <string name="next">Next</string>
     <string name="more_options">More options</string>
     <string name="rename">Change the name</string>
-    <string name="amend_receipt">Correct the receipt</string>
     <string name="amend_products">Correct the products</string>
     <string name="duplicate">Duplicate</string>
     <string name="duplicated">Bill duplicated</string>

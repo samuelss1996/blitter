@@ -111,9 +111,8 @@
     <string name="among_all">Entre todos</string>
     <string name="fewer">Menos %1$s</string>
     <string name="more">Máis %1$s</string>
-    <string name="say_shares">Indicar canto tomou</string>
-    <string name="say_shares_you">Indicar canto tomaches</string>
-    <string name="hide_shares">Ocultar cantidades</string>
+    <string name="say_shares">Non é a partes iguais?</string>
+    <string name="hide_shares">Ocultar partes</string>
     <string name="next_person">Seguinte: %1$s</string>
     <string name="next_you">Seguinte: ti</string>
     <string name="see_rest">Ver o que queda</string>
@@ -160,7 +159,6 @@
     <string name="next">Seguinte</string>
     <string name="more_options">Máis opcións</string>
     <string name="rename">Cambiar o nome</string>
-    <string name="amend_receipt">Corrixir o tícket</string>
     <string name="amend_products">Corrixir os produtos</string>
     <string name="duplicate">Duplicar</string>
     <string name="duplicated">Conta duplicada</string>
