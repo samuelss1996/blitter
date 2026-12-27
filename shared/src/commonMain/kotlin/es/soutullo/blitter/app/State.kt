@@ -19,7 +19,7 @@ sealed interface Screen {
     data class Pick(val index: Int, val amending: Boolean = false) : Screen
 
     /** What nobody took. */
-    data class Rest(val fromBill: Boolean = false) : Screen
+    data class Rest(val fromBill: Boolean = false, val leaving: Leaving? = null) : Screen
     data class Ad(val from: Screen, val seconds: Int) : Screen
     data object Summary : Screen
     data object AddPerson : Screen
@@ -29,6 +29,9 @@ sealed interface Screen {
     /** Choosing the currency of the open bill or, from the settings, the usual one. */
     data class Currency(val from: Screen) : Screen
 }
+
+/** Someone being removed from the bill, that left something without anyone, and the bill with them. */
+data class Leaving(val person: Person, val before: Bill)
 
 /** What the camera has in front. */
 enum class Sight { NOTHING, RECEIPT, GOT_IT, NO_READER }

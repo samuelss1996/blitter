@@ -17,7 +17,7 @@ class Split(private val bill: Bill) {
     private val shares = bill.lines.associate { it.id to bill.sharesOf(it) }
     private val taken = bill.lines.filter { shares.getValue(it.id).isNotEmpty() }
 
-    /** Products nobody has. They are not in the total. */
+    /** Products nobody has. They are not in what is here, only in the [whole]. */
     val pendingLines = bill.lines.filter { shares.getValue(it.id).isEmpty() }
     val pending = pendingLines.sumOf { it.amount }
     val subtotal = taken.sumOf { it.amount }
@@ -25,8 +25,14 @@ class Split(private val bill: Bill) {
     /** Each charge, only for the part of the products already split. */
     val charges = bill.charges.map { it to scale(it.amount, subtotal, bill.productsTotal) }
     private val beforeTip = subtotal + charges.sumOf { it.second }
-    val tip = if (subtotal <= 0) 0 else bill.tip.fixed ?: percentOf(subtotal, bill.tip.percent)
+    val tip = if (subtotal <= 0) 0 else bill.tip.fixed?.let { scale(it, subtotal, bill.productsTotal) } ?: percentOf(subtotal, bill.tip.percent)
     val total = if (subtotal <= 0) 0 else beforeTip + tip
+
+    /** The bill once nothing is pending: what there is to pay, whoever does it. */
+    val whole: Split by lazy { if (pendingLines.isEmpty()) this else Split(pendingLines.fold(bill) { b, l -> b.edit(l.id) { it.copy(everyone = true) } }) }
+
+    /** What is pending with its part of the charges and the tip. What each one pays and this add up to the [whole]. */
+    val missing get() = whole.total - total
 
     /** The fixed tip that makes the total be [wanted]. */
     fun tipFor(wanted: Long) = maxOf(0, wanted - beforeTip)

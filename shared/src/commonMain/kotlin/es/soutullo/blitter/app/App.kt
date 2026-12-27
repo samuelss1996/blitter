@@ -638,17 +638,22 @@ class App(
                 if (l.id !in pending) l else if (rest.isEmpty()) l.copy(everyone = true, rest = rest) else l.copy(shares = rest.associateWith { 1 }, rest = rest)
             },
         )
-        set(state.with(next).at(Screen.Summary))
+        val leaving = (state.screen as? Screen.Rest)?.leaving
+        val shown = state.with(next).at(Screen.Summary)
+        set(if (leaving == null) shown else shown.copy(expanded = null).saying(Message.PersonGone(leaving.person), state.with(leaving.before).at(Screen.Summary)))
     }
 
     // The bill
 
     fun expand(person: Int) = set(state.copy(expanded = person.takeIf { it != state.expanded }, undo = null))
 
-    /** Someone is not in the bill any more. What only they took is pending again. */
+    /** Someone is not in the bill any more. If something was only theirs, first it has to be shared again. */
     fun removeFromBill(id: Int) {
         val person = bill.people.firstOrNull { it.id == id } ?: return
-        if (bill.people.size > 1) set(state.with(bill.without(id)).copy(expanded = null, focus = null).saying(Message.PersonGone(person)))
+        if (bill.people.size == 1) return
+        val next = state.with(bill.without(id))
+        val more = Split(next.bill!!).pendingLines.size > Split(bill).pendingLines.size
+        set(if (more) next.at(Screen.Rest(fromBill = true, Leaving(person, bill))) else next.copy(expanded = null, focus = null).saying(Message.PersonGone(person)))
     }
     fun correct(person: Int) = set(state.at(Screen.Pick(bill.people.indexOfFirst { it.id == person }, amending = true)))
     fun sharePending() = set(state.at(Screen.Rest(fromBill = true)))
@@ -674,8 +679,8 @@ class App(
     fun tipPercent(text: String) = tipPercent(parsePercent(text))
     fun tipAmount(text: String) = edit { it.copy(tip = Tip(fixed = maxOf(0, money.parse(text)), chosen = true)) }
     fun tipTotal(text: String) = tipTotal(money.parse(text))
-    private fun tipTotal(total: Long) = edit { it.copy(tip = Tip(fixed = Split(it).tipFor(total), chosen = true)) }
-    fun tipRoundUp() = tipTotal(money.roundedUp(Split(bill).total))
+    private fun tipTotal(total: Long) = edit { it.copy(tip = Tip(fixed = Split(it).whole.tipFor(total), chosen = true)) }
+    fun tipRoundUp() = tipTotal(money.roundedUp(Split(bill).whole.total))
 
     // Settings
 
@@ -743,6 +748,7 @@ class App(
                     else -> set(s.with(bill.copy(step = Step.NAMES)).at(Screen.Names))
                 }
                 is Screen.Rest -> when {
+                    screen.leaving != null -> set(s.with(screen.leaving.before).at(Screen.Summary))
                     screen.fromBill -> set(s.at(Screen.Summary))
                     s.resumed -> home()
                     else -> lastPerson(bill)

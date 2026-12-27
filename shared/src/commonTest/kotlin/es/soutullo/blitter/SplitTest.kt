@@ -53,6 +53,10 @@ class SplitTest {
             assertEquals(split.total, split.pays.values.sum())
             assertEquals(split.total, if (split.subtotal > 0) split.subtotal + split.charges.sumOf { it.second } + split.tip else 0)
             assertEquals(bill.productsTotal, split.subtotal + split.pending)
+            // It costs the same whoever has each thing.
+            val all = Split(bill.copy(lines = bill.lines.map { it.copy(everyone = true) }))
+            assertEquals(all.total, split.whole.total)
+            assertEquals(all.tip, split.whole.tip)
             for (p in bill.people) {
                 val own = split.own(p.id)
                 assertEquals(split.pays.getValue(p.id), own.sumOf { it.amount })

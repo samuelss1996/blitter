@@ -423,16 +423,29 @@ class AppTest {
         assertEquals(3, bill.lines[1].shares.size)
         assertEquals(0, Split(bill).pending)
         val before = bill
-        expand(bill.people[2].id); removeFromBill(bill.people[2].id)
+        val carme = bill.people[2]
+        expand(carme.id); removeFromBill(carme.id)
+        // The wine was only hers.
+        assertEquals(carme, (state.screen as Screen.Rest).leaving?.person)
         assertEquals(1_200, Split(bill).pending)
-        undo()
+        assertEquals(4_950, Split(bill).whole.total)
+        back()
+        assertEquals(Screen.Summary, state.screen)
         assertEquals(before, bill)
-        assertEquals(before.people[2].id, state.expanded)
-        removeFromBill(bill.people[2].id)
-        sharePending(); shareRest()
+        assertEquals(carme.id, state.expanded)
+        removeFromBill(carme.id); shareRest()
         assertEquals(0, Split(bill).pending)
+        assertEquals(4_950, Split(bill).total)
         assertEquals(Screen.Summary, state.screen)
         undo()
+        assertEquals(before, bill)
+        // Nothing was only his.
+        val diego = bill.people.last()
+        removeFromBill(diego.id)
+        assertEquals(Screen.Summary, state.screen)
+        assertTrue(diego !in bill.people)
+        undo()
+        assertEquals(before, bill)
     }
 
     @Test
@@ -783,6 +796,7 @@ class AppTest {
                     val split = Split(b)
                     if (b.lines.all { it.amount >= 0 }) assertEquals(split.total, split.pays.values.sum(), "seed $seed")
                     assertEquals(b.productsTotal, split.subtotal + split.pending)
+                    if (b.people.isNotEmpty()) assertEquals(0, split.whole.pending)
                     val ids = b.lines.map { it.id } + b.charges.map { it.id } + b.people.map { it.id }
                     assertEquals(ids.distinct(), ids)
                     assertTrue(ids.all { it < b.nextId })
