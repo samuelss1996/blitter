@@ -345,7 +345,7 @@ class App(
 
     fun deleteLine(id: Int) {
         val line = bill.line(id) ?: return
-        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null, undo = null))
+        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.LineGone(line.name.ifBlank { words.product })))
     }
 
     fun addCharge(kind: ChargeKind) {
@@ -376,7 +376,7 @@ class App(
 
     fun deleteCharge(id: Int) {
         val charge = bill.charges.firstOrNull { it.id == id } ?: return
-        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null, undo = null))
+        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(label(charge).ifBlank { words.of(charge.kind) })))
     }
 
     /** Something that nobody takes, like the delivery: it is shared in proportion. It keeps its place in the photo, and what was marked is lost. */

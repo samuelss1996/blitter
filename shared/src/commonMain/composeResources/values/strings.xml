@@ -90,6 +90,7 @@
     <string name="amount_over">%1$s too much</string>
     <string name="split">Split</string>
     <string name="split_anyway">Split it as is</string>
+    <string name="line_gone">%1$s removed</string>
     <string name="not_a_product">This is not a product</string>
     <string name="is_a_product">This is a product</string>
 
