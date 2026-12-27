@@ -131,7 +131,7 @@ fun SummaryScreen(app: App, platform: Platform) {
             BillName(app, bill)
             Printed("${platform.dayAndMonth(bill.date)} · ${platform.time(bill.date)}", Modifier.fillMaxWidth().padding(bottom = 10.dp), 12f, colors.faded, align = TextAlign.Center)
             // The total is always seen and, if there is room, what it is made of too.
-            val roomy = !isLow() && !bigLetters() && whole.charges.size <= 2
+            val roomy = !isShort() && !bigLetters() && whole.charges.size <= 2
             val scroll = rememberScrollState()
             Column(Modifier.weight(1f, fill = false).fading(scroll, colors.ticket).verticalScroll(scroll)) {
                 val tip = app.tipName(bill)
@@ -188,8 +188,13 @@ private fun BillName(app: App, bill: Bill) {
         val color = if (on) colors.pen else colors.ink
         val style = { size: Float -> letters.printed(size, color, bold = true).copy(textAlign = TextAlign.Center) }
         val full = style(TITLE)
-        val wide = remember(bill.name, full, measurer) { measurer.measure(bill.name, full, softWrap = false, maxLines = 1).size.width }
-        val size = if (wide <= room) TITLE else (TITLE * room / wide).coerceAtLeast(TITLE_MIN)
+        val size = remember(bill.name, full, measurer, room) {
+            // Big letters do not grow in proportion: with half the size they take more than half the width.
+            generateSequence(TITLE) { size ->
+                val wide = measurer.measure(bill.name, style(size), softWrap = false, maxLines = 1).size.width
+                if (wide <= room || size <= TITLE_MIN) null else (size * room / wide).coerceAtLeast(TITLE_MIN)
+            }.take(4).last()
+        }
         Field(
             bill.name, app::renameBill, style(size), stringResource(Res.string.bill_name),
             Modifier.fillMaxWidth().height(tall(38.dp, 34f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier).semantics { heading() },

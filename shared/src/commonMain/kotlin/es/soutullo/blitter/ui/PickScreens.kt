@@ -153,7 +153,7 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int, counting: Bo
     val on = mine > 0
     val help = whoElse(bill, line, person, mine, counting)
     val big = bigLetters()
-    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp, vertical = if (big) 7.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
             Column(Modifier.padding(start = 9.dp).weight(1f)) {

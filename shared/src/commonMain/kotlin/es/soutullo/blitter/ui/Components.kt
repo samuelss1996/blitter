@@ -139,6 +139,10 @@ fun WritingEndsWithKeyboard(platform: Platform) {
 @Composable
 fun isLow() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
 
+/** A small phone, on its side or half a screen. */
+@Composable
+fun isShort() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 600.dp }
+
 /** How much bigger than usual the letters are, by the settings of the phone. */
 private val growth @Composable get() = with(LocalDensity.current) { 15.sp.toDp() / 15.dp }
 
