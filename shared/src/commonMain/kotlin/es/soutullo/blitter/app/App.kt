@@ -300,7 +300,7 @@ class App(
         val new = blank(Source.PHOTO).let { b ->
             b.copy(
                 name = read.name ?: b.name,
-                lines = read.items.map { Line(next++, it.name, it.amount, nameDoubt = it.nameDoubt, amountDoubt = it.amountDoubt, area = area(it)) },
+                lines = read.items.map { Line(next++, it.name, it.amount, amountDoubt = it.amountDoubt, area = area(it)) },
                 charges = read.charges.map { (kind, i) -> Charge(next++, i.name, i.amount, kind = kind, area = area(i)) },
                 readTotal = read.total, photos = photos, nextId = next,
             )
@@ -340,7 +340,7 @@ class App(
 
     fun nameLine(id: Int, name: String) {
         if (bill.line(id)?.name == name || bill.line(id) == null && name.isBlank()) return
-        editLine(id) { it.copy(name = name.take(80), nameByHand = true, nameDoubt = false) }
+        editLine(id) { it.copy(name = name.take(80), nameByHand = true) }
     }
 
     fun amountLine(id: Int, text: String) {

@@ -138,16 +138,15 @@ fun Modifier.solidLine(color: Color, width: Dp = 1.5.dp) = drawBehind {
     drawLine(color, Offset(0f, y), Offset(size.width, y), width.toPx())
 }
 
-/** Something that may have been read wrong. */
-fun Modifier.doubtful(color: Color, width: Float, end: Boolean) = drawBehind {
+/** Something at the end that may have been read wrong. */
+fun Modifier.doubtful(color: Color, width: Float) = drawBehind {
     val step = 3.dp.toPx()
     val y = size.height - 5.dp.toPx()
-    val long = width.coerceAtMost(size.width)
-    var x = if (end) size.width - long else 0f
+    var x = (size.width - width).coerceAtLeast(0f)
     val wave = Path().apply {
         moveTo(x, y)
         var up = true
-        while (x < (if (end) size.width else long)) { quadraticTo(x + step / 2, if (up) y - step else y + step, x + step, y); x += step; up = !up }
+        while (x < size.width) { quadraticTo(x + step / 2, if (up) y - step else y + step, x + step, y); x += step; up = !up }
     }
     drawPath(wave, color, style = Stroke(1.5.dp.toPx()))
 }

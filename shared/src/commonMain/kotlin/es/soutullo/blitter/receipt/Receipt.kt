@@ -20,7 +20,6 @@ data class ReadItem(
     val amount: Long,
     val left: Float, val top: Float, val right: Float, val bottom: Float,
     val photo: Int = 0,
-    val nameDoubt: Boolean = false,
     val amountDoubt: Boolean = false,
     /** The price as it was read, to know where it is. */
     val price: Word? = null,
