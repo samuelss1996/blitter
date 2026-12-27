@@ -8,6 +8,7 @@ import es.soutullo.blitter.receipt.Scanner
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -31,7 +32,7 @@ class ScannerTest {
         assertEquals(listOf(Scan.KEEP, Scan.TAKE), List(2) { s.see(right) })
         assertEquals(right, s.taken)
         // They do not need to be together.
-        assertEquals(4, Scanner().until(sequenceOf(right, wrong, nothing, right)))
+        assertEquals(4, Scanner().until(sequenceOf(noTotal, right, nothing, right)))
     }
 
     @Test
@@ -48,8 +49,64 @@ class ScannerTest {
     fun oneThatAddsUpIsBetterThanSeveralThatDoNot() {
         val s = Scanner()
         s.see(right)
-        assertEquals(Scan.TAKE_KEPT, always(wrong).map { s.see(it) }.first { it.isPhoto })
-        assertEquals(right, s.taken)
+        assertTrue(s.until(always(wrong))!! < Scanner.SAME)
+        assertEquals(right.items.map { it.name to it.amount }, s.taken?.items?.map { it.name to it.amount })
+    }
+
+    private val long = List(12) { "Producto ${'A' + it}${'a' + it * 2} | ${it + 1},${10 + it * 7}" }
+    private val sum = List(12) { (it + 1) * 100L + 10 + it * 7 }.sum()
+    private fun total(cents: Long = sum) = "TOTAL | ${cents / 100},${"${cents % 100}".padStart(2, '0')}"
+    /** The receipt without the price of some lines. */
+    private fun without(vararg lost: Int) = read("CASA PEPA", *long.mapIndexed { i, line -> if (i in lost) line.substringBefore(" |") else line }.toTypedArray(), total())
+
+    @Test
+    fun eachReadingLosesALine() {
+        val s = Scanner()
+        val readings = listOf(without(1, 6), without(3), without(8, 9), without(0, 11), without(5))
+        assertTrue(readings.none { it.balanced })
+        val needed = assertNotNull(s.until(readings.asSequence()))
+        assertTrue(needed <= 3, "$needed")
+        val taken = assertNotNull(s.taken)
+        assertTrue(taken.balanced)
+        assertEquals("CASA PEPA", taken.name)
+        assertEquals(12, taken.items.size)
+        assertEquals(taken, s.agreed)
+        // In the order of the paper, and inside of it.
+        assertEquals(taken.items.sortedBy { it.top }, taken.items)
+        assertTrue(taken.items.all { it.top in 0f..1f && it.bottom > it.top })
+    }
+
+    /** If the total and a price are misread in the same way, it adds up too. */
+    @Test
+    fun twoReadingsThatSayDifferentThings() {
+        fun wrong(lost: Int) = read(*long.mapIndexed { i, line -> if (i == 6) line.replace("| 7", "| 1") else if (i == lost) line.substringBefore(" |") else line }.toTypedArray(), total(sum - 600))
+        val s = Scanner()
+        listOf(wrong(2), without(4), without(9), without(1)).forEach { s.see(it) }
+        assertEquals(sum, s.taken?.total)
+        assertEquals(752L, s.taken?.items?.get(6)?.amount)
+    }
+
+    @Test
+    fun theTotalOfAPartIsNotEnough() {
+        val lines = arrayOf("Pizza | 9,50", "Agua | 2,00", "Total de comida | 11,50")
+        // Sometimes what is below is not read.
+        val part = read(*lines)
+        val all = read(*lines, "Gastos de envío | 1,50", "Total | 13,00")
+        val s = Scanner()
+        assertEquals(3, s.until(sequenceOf(all, part, all)))
+        assertEquals(1_300L, s.taken?.total)
+    }
+
+    @Test
+    fun theRestIsAlsoReadByParts() {
+        val s = Scanner(read("Pan | 1,00", "Vino | 12,00", "Queso | 7,00"))
+        val readings = sequenceOf(
+            read("Queso | 7,00", "Tarta | 5,00", "Café", "Helado | 4,00", "Total | 30,50"),
+            read("Queso | 7,00", "Tarta", "Café | 1,50", "Helado | 4,00", "Total | 30,50"),
+        )
+        assertEquals(2, s.until(readings))
+        assertEquals(listOf("Pan", "Vino", "Queso", "Tarta", "Café", "Helado"), s.taken?.items?.map { it.name })
+        assertEquals(listOf("Queso", "Tarta", "Café", "Helado"), s.agreed?.items?.map { it.name })
     }
 
     @Test
