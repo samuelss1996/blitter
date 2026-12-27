@@ -422,8 +422,13 @@ class AppTest {
         toggle(line("Pan")); pickDone()
         assertEquals(3, bill.lines[1].shares.size)
         assertEquals(0, Split(bill).pending)
-        correct(bill.people[2].id); pickerLeaves()
+        val before = bill
+        expand(bill.people[2].id); removeFromBill(bill.people[2].id)
         assertEquals(1_200, Split(bill).pending)
+        undo()
+        assertEquals(before, bill)
+        assertEquals(before.people[2].id, state.expanded)
+        removeFromBill(bill.people[2].id)
         sharePending(); shareRest()
         assertEquals(0, Split(bill).pending)
         assertEquals(Screen.Summary, state.screen)
@@ -823,14 +828,14 @@ class AppTest {
                 val line = any(bill.lines.map { it.id })
                 when (r.nextInt(9)) {
                     0, 1, 2 -> line?.let { toggle(it) }; 3 -> line?.let { id -> if (has(bill.line(id)!!, bill.people[(state.screen as Screen.Pick).index].id)) moreShares(id, if (r.nextBoolean()) 1 else -1) }
-                    4 -> toggleAll(); 5 -> any(examples.map { it.id })?.let { id -> copy(examples.first { it.id == id }) }; 6 -> if ((state.screen as Screen.Pick).amending && bill.people.size > 1) pickerLeaves(); else -> pickDone()
+                    4 -> toggleAll(); 5 -> any(examples.map { it.id })?.let { id -> copy(examples.first { it.id == id }) }; else -> pickDone()
                 }
             }
             is Screen.Rest -> Split(bill).pendingLines.firstOrNull().let { if (it != null && r.nextBoolean()) show(Overlay.WhoTook(it.id)) else shareRest() }
             is Screen.Ad -> { adSecond(); adDone() }
             Screen.Summary -> when (r.nextInt(12)) {
                 0 -> any(bill.people.map { it.id })?.let { correct(it) }; 1 -> sharePending(); 2 -> addPerson(); 3 -> amend(); 4 -> duplicate(); 5 -> delete(); 6 -> tipAmount(text); 7 -> tipTotal(text)
-                8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it) }; else -> finish()
+                8 -> tipPercent(text); 9 -> tipRoundUp(); 10 -> any(bill.people.map { it.id })?.let { expand(it); if (r.nextBoolean()) removeFromBill(it) }; else -> finish()
             }
             Screen.AddPerson -> addLate(text)
             Screen.Settings -> when (r.nextInt(20)) { 0 -> eraseAll(); in 1..5 -> chooseCurrency(); in 6..9 -> trash(); else -> defaultTip(text) }
