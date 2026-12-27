@@ -96,7 +96,8 @@ class App(
     fun speak(new: Words) {
         if (words == new) return
         words = new
-        fun Bill.translated() = if (people.none { it.isMe && it.name != new.me }) this else copy(people = people.map { if (it.isMe) it.copy(name = new.me) else it })
+        fun Person.translated() = if (isMe) copy(name = new.me) else this
+        fun Bill.translated() = if (sharers.none { it.isMe && it.name != new.me }) this else copy(people = people.map { it.translated() }, gone = gone.map { it.copy(person = it.person.translated()) })
         val bills = state.bills.map { it.translated() }
         val trash = state.trash.map { it.translated() }
         val bill = state.bill?.translated()
@@ -635,19 +636,19 @@ class App(
         when {
             amending -> set(state.at(Screen.Summary))
             index < bill.people.lastIndex -> set(state.with(bill.copy(turn = index + 1)).at(Screen.Pick(index + 1)))
-            Split(bill).pendingLines.isNotEmpty() -> set(state.with(bill.copy(step = Step.REST)).at(Screen.Rest()))
+            !Split(bill).isComplete -> set(state.with(bill.copy(step = Step.REST)).at(Screen.Rest()))
             else -> toSummary()
         }
     }
 
     // What is left
 
-    fun giveTo(line: Int, person: Int?) = edit { b ->
-        b.edit(line) { l ->
-            val now = l.rest.orEmpty()
-            l.copy(rest = if (person == null) emptyList() else if (person in now) now - person else b.people.map { it.id }.filter { it in now || it == person })
-        }
-    }
+    fun giveTo(line: Int, person: Int?) = edit { b -> b.edit(line) { it.copy(rest = b.toggled(it.rest.orEmpty(), person)) } }
+
+    /** Who pays for what [gone] took. */
+    fun paysFor(gone: Int, person: Int?) = edit { b -> b.copy(gone = b.gone.map { if (it.person.id == gone) it.copy(payers = b.toggled(it.payers, person)) else it }) }
+
+    private fun Bill.toggled(now: List<Int>, person: Int?) = if (person == null) emptyList() else if (person in now) now - person else people.map { it.id }.filter { it in now || it == person }
 
     fun shareRest() = toSummary()
 
@@ -668,31 +669,76 @@ class App(
 
     private fun showBill() {
         val seen = bill.adSeen || state.screen is Screen.Ad
-        val pending = Split(bill).pendingLines.mapTo(mutableSetOf()) { it.id }
-        val next = bill.copy(
+        val left = Split(bill).pendingGone.map { it.person.id }
+        val shared = bill.copy(gone = bill.gone.map { it.copy(settled = true) }).let { b -> b.gone.filter { it.person.id in left && it.payers.isEmpty() }.fold(b) { acc, g -> acc.without(g.person.id) } }
+        val pending = Split(shared).pendingLines.mapTo(mutableSetOf()) { it.id }
+        val next = shared.copy(
             step = Step.DONE, adSeen = seen,
-            lines = bill.lines.map { l ->
+            lines = shared.lines.map { l ->
                 val rest = l.rest.orEmpty()
                 if (l.id !in pending) l else if (rest.isEmpty()) l.copy(everyone = true, rest = rest) else l.copy(shares = rest.associateWith { 1 }, rest = rest)
             },
         )
-        val leaving = (state.screen as? Screen.Rest)?.leaving
-        val shown = state.with(next).at(Screen.Summary)
-        set(if (leaving == null) shown else shown.copy(expanded = null).saying(Message.PersonGone(leaving.person), state.with(leaving.before).at(Screen.Summary)))
+        set(state.with(next).summaryAfterRest())
+    }
+
+    /** From what was left. If it was because someone was removed, that can still be undone. */
+    private fun State.summaryAfterRest(): State {
+        val leaving = (screen as? Screen.Rest)?.leaving ?: return at(Screen.Summary)
+        return at(Screen.Summary).copy(expanded = null).saying(Message.PersonGone(leaving.person), with(leaving.before).at(Screen.Summary))
     }
 
     // The bill
 
     fun expand(person: Int) = set(state.copy(expanded = person.takeIf { it != state.expanded }, undo = null))
 
-    /** Someone is not in the bill any more. If something was only theirs, first it has to be shared again. */
+    /** Someone is not in the bill any more. What to do with what they took is only asked when there is more than one answer. */
     fun removeFromBill(id: Int) {
-        val person = bill.people.firstOrNull { it.id == id } ?: return
-        if (bill.people.size == 1) return
-        val next = state.with(bill.without(id))
-        val more = Split(next.bill!!).pendingLines.size > Split(bill).pendingLines.size
-        set(if (more) next.at(Screen.Rest(fromBill = true, Leaving(person, bill))) else next.copy(expanded = null, focus = null).saying(Message.PersonGone(person)))
+        if (bill.people.size == 1 || bill.people.none { it.id == id }) return
+        val left = leftBy(id)
+        when {
+            bill.people.size == 2 -> gone(id, bill.withOnly(bill.people.first { it.id != id }.id, id))
+            left.anyShared && left.all != 0L -> show(Overlay.Remove(id))
+            left.anyAlone -> shareWhatLeft(id, bill.without(id))
+            else -> gone(id, bill.without(id))
+        }
     }
+
+    /** What someone who is going to be removed pays, for what they share and for what is only theirs. */
+    class LeftBy(val shared: Long, val alone: Long, val anyShared: Boolean, val anyAlone: Boolean) { val all get() = shared + alone }
+
+    fun leftBy(id: Int): LeftBy {
+        val now = Split(bill)
+        val then = Split(bill.without(id))
+        val any = then.pendingLines.size > now.pendingLines.size || then.pendingGone.size > now.pendingGone.size
+        val alone = if (any) then.missing - now.missing else 0
+        return LeftBy(now.pays.getValue(id) - alone, alone, bill.lines.any { l -> bill.sharesOf(l).let { id in it && it.size > 1 } }, any)
+    }
+
+    private fun gone(id: Int, next: Bill) {
+        val before = state.copy(overlay = null)
+        set(before.with(next).copy(expanded = null, focus = null).saying(Message.PersonGone(bill.people.first { it.id == id }), before))
+    }
+
+    /** There is nobody else to share it with: what [id] had is for [other]. */
+    private fun Bill.withOnly(other: Int, id: Int): Bill {
+        val pending = Split(this).pendingLines.mapTo(mutableSetOf()) { it.id }
+        val next = without(id).let { b -> b.copy(gone = b.gone.zip(gone) { now, old -> if (id in old.payers) now.copy(payers = listOf(other)) else now }) }
+        val alone = Split(next).pendingLines.mapTo(mutableSetOf()) { it.id } - pending
+        return next.copy(lines = next.lines.map { if (it.id in alone) it.copy(everyone = true, rest = null) else it })
+    }
+
+    /** What they shared stays between those who shared it, and what was only theirs, pending. */
+    fun removeSharing(id: Int) = gone(id, bill.without(id))
+
+    /** Everything they took is pending, together. */
+    fun removeChoosing(id: Int) {
+        shareWhatLeft(id, bill.leaving(id))
+        set(state.copy(overlay = Overlay.WhoPays(id)))
+    }
+
+    private fun shareWhatLeft(id: Int, next: Bill) = set(state.with(next).at(Screen.Rest(fromBill = true, Leaving(bill.people.first { it.id == id }, bill))))
+
     fun correct(person: Int) = set(state.at(Screen.Pick(bill.people.indexOfFirst { it.id == person }, amending = true)))
     fun sharePending() = set(state.at(Screen.Rest(fromBill = true)))
     fun addPerson() = set(state.at(Screen.AddPerson))
@@ -786,8 +832,8 @@ class App(
                     else -> set(s.with(bill.copy(step = Step.NAMES)).at(Screen.Names))
                 }
                 is Screen.Rest -> when {
-                    screen.leaving != null -> set(s.with(screen.leaving.before).at(Screen.Summary))
-                    screen.fromBill -> set(s.at(Screen.Summary))
+                    // What is left stays pending.
+                    screen.fromBill -> set(s.summaryAfterRest())
                     s.resumed -> home()
                     else -> lastPerson(bill)
                 }
@@ -803,8 +849,10 @@ class App(
     /** Back to what was left, remembering what was chosen there, or to the last person. */
     private fun beforeSummary(from: State) {
         val b = from.bill!!
-        val reopened = b.copy(lines = b.lines.map { l -> if (l.rest == null) l else l.copy(everyone = false, shares = emptyMap()) })
-        if (Split(reopened).pendingLines.isEmpty()) return lastPerson(reopened)
+        val reopened = b.copy(
+            lines = b.lines.map { l -> if (l.rest == null) l else l.copy(everyone = false, shares = emptyMap()) }, gone = b.gone.map { it.copy(settled = false) },
+        )
+        if (Split(reopened).isComplete) return lastPerson(reopened)
         set(from.with(reopened.copy(step = Step.REST)).at(Screen.Rest()).copy(expanded = null))
     }
 

@@ -21,6 +21,16 @@ data class Person(val id: Int, val name: String, val kind: PersonKind = PersonKi
     val isMe get() = kind == PersonKind.ME
 }
 
+/** Someone removed from the bill, when who pays for what they took is chosen apart. What they took still has their shares. */
+@Serializable
+data class Gone(
+    val person: Person,
+    /** Nobody: the rest of the people. */
+    val payers: List<Int> = emptyList(),
+    /** If not, it is still pending. */
+    val settled: Boolean = false,
+)
+
 @Serializable
 data class Line(
     val id: Int,
@@ -90,6 +100,7 @@ data class Bill(
     val lines: List<Line> = emptyList(),
     val charges: List<Charge> = emptyList(),
     val people: List<Person> = emptyList(),
+    val gone: List<Gone> = emptyList(),
     val tip: Tip = Tip(),
     /** The total printed on the receipt. */
     val readTotal: Long? = null,
@@ -112,9 +123,12 @@ data class Bill(
     val hasService get() = charges.any { it.kind == ChargeKind.SERVICE && it.amount > 0 }
     val balanced get() = readTotal != null && readTotal == total
 
+    /** Those in the bill and those who left something that others pay. */
+    val sharers get() = if (gone.isEmpty()) people else people + gone.map { it.person }
+
     fun sharesOf(line: Line): Map<Int, Int> = when {
         line.everyone -> people.associate { it.id to 1 }
-        else -> people.mapNotNull { p -> line.shares[p.id]?.takeIf { it > 0 }?.let { p.id to it } }.toMap()
+        else -> sharers.mapNotNull { p -> line.shares[p.id]?.takeIf { it > 0 }?.let { p.id to it } }.toMap()
     }
 
     fun line(id: Int) = lines.firstOrNull { it.id == id }
@@ -134,11 +148,23 @@ data class Bill(
         lines = lines.map { it.copy(amount = change(it.amount)) }, charges = charges.map { it.copy(amount = change(it.amount)) },
     ).recalculated()
 
+    /** As if [person] had never been here: what they shared is for those who shared it. */
     fun without(person: Int) = copy(
         people = people.filter { it.id != person },
+        gone = gone.filter { it.person.id != person }.map { it.copy(payers = it.payers - person) },
         lines = lines.map { l ->
             val rest = l.rest?.filter { it != person }
             l.copy(shares = l.shares - person, rest = if (rest?.isEmpty() == true && !l.rest.isEmpty()) null else rest)
         },
     )
+
+    /** [person] leaves, but what they took is not shared again: someone will pay for it. */
+    fun leaving(person: Int): Bill {
+        val who = people.firstOrNull { it.id == person } ?: return this
+        return copy(
+            people = people - who,
+            gone = gone.map { it.copy(payers = it.payers - person) } + Gone(who),
+            lines = lines.map { l -> sharesOf(l).let { if (person in it) l.copy(shares = it, everyone = false, rest = null) else l } },
+        )
+    }
 }

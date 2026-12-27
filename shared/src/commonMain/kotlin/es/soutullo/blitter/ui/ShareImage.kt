@@ -48,7 +48,7 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
     val letters = LocalLetters.current
     val bill = app.state.bill ?: return {}
     val total = stringResource(Res.string.total)
-    val tip = app.tipName(bill)
+    val nameOf = app.rowNames(bill)
     val title = stringResource(Res.string.share_name, bill.name, "%s")
     val scope = rememberCoroutineScope()
     var drawing by remember { mutableStateOf(false) }
@@ -62,7 +62,7 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
             add(Row.Dashes)
             for ((p, products) in own) {
                 add(Row.Person(p.name, app.money.text(split.pays[p.id] ?: 0)))
-                if (detailed) for (o in products) add(Row.Own(sharesText(o), app.nameOf(o, tip), app.money.text(o.amount)))
+                if (detailed) for (o in products) add(Row.Own(sharesText(o), nameOf(o), app.money.text(o.amount)))
             }
             if (person == null) { add(Row.Dashes); add(Row.Total(total, app.money.text(split.total))) }
             add(Row.Space(8f)); add(Row.Center("Blitter", 12f, false, Light.faded))

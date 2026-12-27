@@ -48,11 +48,16 @@ class SplitTest {
             }
             val charges = List(random.nextInt(4)) { random.nextLong(-3_000, 3_000) }
             val tip = if (random.nextBoolean()) Tip(random.nextInt(10_001)) else Tip(fixed = random.nextLong(5_000))
-            val bill = bill(people, lines, charges, tip)
+            val full = bill(people, lines, charges, tip)
+            // Some leave, and what they took may be pending or paid by others.
+            val bill = full.people.shuffled(random).take(random.nextInt(people)).fold(full) { b, p -> if (random.nextInt(3) == 0) b.leaving(p.id) else b }
+                .let { b -> b.copy(gone = b.gone.map { g -> g.copy(payers = b.people.map { it.id }.filter { random.nextBoolean() }, settled = random.nextBoolean()) }) }
             val split = Split(bill)
-            assertEquals(split.total, split.pays.values.sum())
+            assertEquals(split.whole.total, split.pays.values.sum() + split.missing)
+            assertEquals(split.total, split.pays.values.sum() + split.pendingGone.sumOf { split.owes(it) })
+            assertEquals(full.total, bill.total)
             assertEquals(split.total, if (split.subtotal > 0) split.subtotal + split.charges.sumOf { it.second } + split.tip else 0)
-            assertEquals(bill.productsTotal, split.subtotal + split.pending)
+            assertEquals(bill.productsTotal, split.subtotal + split.pendingLines.sumOf { it.amount })
             // It costs the same whoever has each thing.
             val all = Split(bill.copy(lines = bill.lines.map { it.copy(everyone = true) }))
             assertEquals(all.total, split.whole.total)

@@ -7,6 +7,9 @@ sealed interface Own {
     data class Product(val line: Line, val shares: Int, val of: Int, override val amount: Long) : Own
     data class Extra(val charge: Charge, override val amount: Long) : Own
     data class TipPart(override val amount: Long) : Own
+
+    /** What [person], who is not in the bill any more, took. It is paid between [of]. */
+    data class Left(val person: Person, val of: Int, override val amount: Long) : Own
 }
 
 /**
@@ -19,7 +22,6 @@ class Split(private val bill: Bill) {
 
     /** Products nobody has. They are not in what is here, only in the [whole]. */
     val pendingLines = bill.lines.filter { shares.getValue(it.id).isEmpty() }
-    val pending = pendingLines.sumOf { it.amount }
     val subtotal = taken.sumOf { it.amount }
 
     /** Each charge, only for the part of the products already split. */
@@ -32,7 +34,7 @@ class Split(private val bill: Bill) {
     val whole: Split by lazy { if (pendingLines.isEmpty()) this else Split(pendingLines.fold(bill) { b, l -> b.edit(l.id) { it.copy(everyone = true) } }) }
 
     /** What is pending with its part of the charges and the tip. What each one pays and this add up to the [whole]. */
-    val missing get() = whole.total - total
+    val missing get() = whole.total - total + pendingGone.sumOf { owes(it) }
 
     /** The fixed tip that makes the total be [wanted]. */
     fun tipFor(wanted: Long) = maxOf(0, wanted - beforeTip)
@@ -42,7 +44,7 @@ class Split(private val bill: Bill) {
     private val took: Map<Int, Natural>
 
     init {
-        val sums = bill.people.associateTo(mutableMapOf()) { it.id to Natural.ZERO }
+        val sums = bill.sharers.associateTo(mutableMapOf()) { it.id to Natural.ZERO }
         for (line in taken) {
             val parts = shares.getValue(line.id)
             val all = parts.values.sum()
@@ -54,17 +56,44 @@ class Split(private val bill: Bill) {
         took = sums
     }
 
-    /** By person id. Adds up to [total]. */
-    val pays: Map<Int, Long> = run {
-        val people = bill.people.map { it.id }
+    /** What the things of each one cost, by person id, also of those who left. Adds up to [total]. */
+    private val costs: Map<Int, Long> = run {
+        val people = bill.sharers.map { it.id }
         if (total == 0L) return@run people.associateWith { 0L }
         val size = Natural.of(if (total < 0) -total else total)
         val amounts = share(people.map { Fraction(took.getValue(it) * size, false) }, denominator * Natural.of(subtotal), if (total < 0) -total else total)
         people.zip(amounts.map { if (total < 0) -it else it }).toMap()
     }
 
+    private val present = bill.people.mapTo(mutableSetOf()) { it.id }
+    private fun Gone.paying() = if (settled) payers.filter { it in present } else emptyList()
+
+    /** What the things of someone who left cost. */
+    fun owes(gone: Gone) = costs[gone.person.id] ?: 0
+
+    /** Those who left something that nobody pays yet. */
+    val pendingGone = bill.gone.filter { g -> g.paying().isEmpty() && taken.any { g.person.id in shares.getValue(it.id) } }
+    val pending = pendingLines.sumOf { it.amount } + pendingGone.sumOf { owes(it) }
+    val isComplete get() = pendingLines.isEmpty() && pendingGone.isEmpty()
+
+    /** What each one pays for those who left. */
+    private val forGone: Map<Int, List<Own.Left>> = buildMap<Int, MutableList<Own.Left>> {
+        for (g in bill.gone) {
+            val payers = g.paying()
+            val amount = owes(g)
+            if (amount != 0L) payers.forEachIndexed { i, p ->
+                getOrPut(p) { mutableListOf() } += Own.Left(g.person, payers.size, amount.floorDiv(payers.size) + if (i < amount.mod(payers.size)) 1 else 0)
+            }
+        }
+    }
+
+    /** By person id. With what is [missing], adds up to the [whole]. */
+    val pays: Map<Int, Long> = bill.people.associate { p -> p.id to costs.getValue(p.id) + forGone[p.id].orEmpty().sumOf { it.amount } }
+
     /** What [person] pays, row by row. Adds up to what [pays] says. */
-    fun own(person: Int): List<Own> {
+    fun own(person: Int): List<Own> = if (person in present) things(person) + forGone[person].orEmpty() else emptyList()
+
+    private fun things(person: Int): List<Own> {
         val mine = took[person] ?: return emptyList()
         if (mine.isZero) return emptyList()
         val rows = mutableListOf<Own>()
@@ -81,12 +110,13 @@ class Split(private val bill: Bill) {
             exact += Fraction(mine * Natural.of(if (amount < 0) -amount else amount), amount < 0)
         }
         if (tip > 0) { rows += Own.TipPart(0); exact += Fraction(mine * Natural.of(tip), false) }
-        val amounts = share(exact, denominator * Natural.of(subtotal), pays.getValue(person))
+        val amounts = share(exact, denominator * Natural.of(subtotal), costs.getValue(person))
         return rows.zip(amounts) { row, amount ->
             when (row) {
                 is Own.Product -> row.copy(amount = amount)
                 is Own.Extra -> row.copy(amount = amount)
                 is Own.TipPart -> row.copy(amount = amount)
+                is Own.Left -> row
             }
         }
     }
