@@ -16,9 +16,11 @@ enum class Scan {
  * one, and each one that does not, or without a receipt, takes one away. Without points, another one takes its place. So
  * something read by chance is soon forgotten and a hand over the receipt does not start all over.
  *
- * [before] is what other photos of the same receipt had.
+ * In a long receipt there may never be a good reading, but several ones together are (see [Agreement]).
+ *
+ * [before] is what other photos of the same receipt had, and [understand] is what gives a meaning to the lines.
  */
-class Scanner(private val before: Receipt? = null) {
+class Scanner(private val before: Receipt? = null, private val understand: (String?, List<ReadItem>) -> Receipt = ReceiptParser(2)::receipt) {
     private class Candidate {
         var points = 0
             set(value) { field = value; most = maxOf(most, value) }
@@ -31,10 +33,13 @@ class Scanner(private val before: Receipt? = null) {
         /** How many times the same was read. */
         val times = mutableMapOf<List<Long?>, Int>()
         val balanced = mutableMapOf<Long, Int>()
+        /** The highest total of the readings that add up. A lower one may be only of a part. */
+        var highest = 0L
+        val agreement = Agreement()
         fun times(reading: Reading) = times[reading.prices] ?: 0
     }
 
-    private class Reading(shot: Receipt, val whole: Receipt) {
+    private class Reading(val shot: Receipt, val whole: Receipt) {
         /** Names change more from one reading to another, and matter less. */
         val prices: List<Long?> = shot.items.map { it.amount } + shot.charges.map { it.item.amount } + shot.total
         /** At least half of the prices, of the one that has fewer. */
@@ -62,6 +67,10 @@ class Scanner(private val before: Receipt? = null) {
     var taken: Receipt? = null
         private set
 
+    /** What the photo has, when no reading had it all and several of them together did. The page of the photo does not say this. */
+    var agreed: Receipt? = null
+        private set
+
     fun see(shot: Receipt): Scan {
         val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1) ?: shot) else null
         candidate?.let { c ->
@@ -74,7 +83,11 @@ class Scanner(private val before: Receipt? = null) {
         c.points++
         c.last = reading
         c.times[reading.prices] = c.times(reading) + 1
-        if (reading.whole.total != null) c.hasTotal = true
+        reading.whole.total?.let { c.hasTotal = true; if (reading.whole.balanced) c.highest = maxOf(c.highest, it) }
+        c.agreement.add(shot)
+        var part: Receipt? = null
+        val all = c.agreement.receipt { title, lines -> understand(title, lines).let { part = it; before?.plus(it, 1) ?: it } }
+        if (all != null && all.total!! >= c.highest) { taken = all; agreed = part; return Scan.TAKE }
         val better = c.best.let { it == null || c.isBetter(reading, it) }
         if (better) c.best = reading
         val best = c.best!!
@@ -96,10 +109,10 @@ class Scanner(private val before: Receipt? = null) {
 
     private fun Candidate.isEnough(now: Reading): Boolean {
         // With one product, the same price in two places is not much of a sum.
-        if (now.whole.balanced && now.whole.items.size + now.whole.charges.size > 1) {
+        if (now.whole.balanced && !now.whole.moreAfter && now.whole.items.size + now.whole.charges.size > 1) {
             val total = now.whole.total!!
             balanced[total] = (balanced[total] ?: 0) + 1
-            if (balanced[total]!! >= SURE) return true
+            if (balanced[total]!! >= SURE && total >= highest) return true
         }
         return times(now) >= needed(now)
     }

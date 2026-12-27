@@ -208,6 +208,22 @@ class AppTest {
     }
 
     @Test
+    fun severalReadingsTogether() = with(app()) {
+        newBill()
+        val a = page("BAR", "Uno | 1,10", "Dos | 2,20", "Tres", "Cuatro | 4,70", "Total | 11,50")
+        val b = page("BAR", "Uno | 1,10", "Dos", "Tres | 3,50", "Cuatro | 4,70", "Total | 11,50")
+        assertEquals(Scan.KEEP, read(a))
+        assertEquals(Scan.TAKE, read(b))
+        assertEquals(Sight.GOT_IT, sight)
+        // No need of another photo, although this one on its own does not add up.
+        assertTrue(addsUp(Photo("b.jpg", b)))
+        assertFalse(addsUp(Photo("a.jpg", a)))
+        photoTaken(Photo("b.jpg", b))
+        assertEquals(listOf("Uno", "Dos", "Tres", "Cuatro"), state.bill!!.lines.map { it.name })
+        assertEquals(1_150L, state.bill!!.readTotal)
+    }
+
+    @Test
     fun retakingThePhoto() = with(app()) {
         photo(); back()
         assertEquals(Screen.Camera(), state.screen)

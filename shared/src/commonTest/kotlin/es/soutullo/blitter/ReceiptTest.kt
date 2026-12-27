@@ -47,6 +47,38 @@ class ReceiptTest {
     }
 
     @Test
+    fun chargesAfterAFirstTotal() {
+        val r = read("Pizza | 9,50", "Agua | 2,00", "Subtotal | 11,50", "Total de comida y bebida | 11,50", "Coste de gestión (Imp. incl.) | 0,75", "Gastos de envío | 1,50", "Total | 13,75", "Tarjeta | 13,75")
+        assertEquals(1_375L, r.total)
+        assertEquals(listOf(ChargeKind.SERVICE to 75L, ChargeKind.SERVICE to 150L), r.charges.map { it.kind to it.item.amount })
+        assertEquals(listOf("Pizza", "Agua"), r.items.map { it.name })
+        assertTrue(r.balanced && !r.moreAfter)
+        // Something is missing in the middle: it may not be the real total.
+        assertTrue(read("Pizza | 9,50", "Agua | 2,00", "Total de comida | 11,50", "Gastos de envío", "Total | 13,75").moreAfter)
+    }
+
+    @Test
+    fun whatComesAfterTheTotalIsNotMore() {
+        val cash = read("Pan | 10,00", "Vino | 12,00", "TOTAL | 22,00", "Efectivo | 50,00", "Cambio | 28,00")
+        assertEquals(2_200L, cash.total)
+        assertTrue(cash.balanced && cash.charges.isEmpty())
+        // What it would be if they left that.
+        val tip = read("Burger | 10.00", "Beer | 12.00", "TOTAL | 22.00", "Suggested tip 10% | 2.20", "Total with tip | 24.20")
+        assertEquals(2_200L, tip.total)
+        assertTrue(tip.balanced && tip.charges.isEmpty())
+    }
+
+    @Test
+    fun signsThatAreNotThere() {
+        // The end of a name that was cut, not a discount.
+        assertEquals(listOf(349L, 200L), read("YOGUR NATURAL -  | 3,49", "PAN | 2,00", "TOTAL | 5,49").items.map { it.amount })
+        // A seven that looks like a bar.
+        assertEquals(1_970L, read("Pulpo | 19,/0", "Pan | 1,00", "TOTAL | 20,70").items.first().amount)
+        // A letter of the total that was misread.
+        assertEquals(549L, read("Yogur | 3,49", "Pan | 2,00", "Tota1 | 5,49").total)
+    }
+
+    @Test
     fun totalOfTheTaxesBeforeTheTotal() {
         val r = read("Pan | 10,00", "Vino | 12,00", "Total IVA | 2,00", "TOTAL | 22,00", "Efectivo | 50,00", "Total entregado | 50,00")
         assertEquals(2_200L, r.total)
