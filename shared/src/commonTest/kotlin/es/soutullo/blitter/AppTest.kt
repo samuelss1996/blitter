@@ -131,6 +131,10 @@ class AppTest {
         val part = page("Pan | 1,00", "Vino | 2,00")
         repeat(3) { read(page("Hola")) }
         assertEquals(Sight.NOTHING, sight)
+        // The same letters in a much bigger image.
+        val far = page("Hola, esto es un cartel con muchas palabras seguidas").let { p -> p.copy(words = p.words.map { it.copy(bottom = it.top + 0.01f / p.ratio) }) }
+        read(far)
+        assertEquals(Sight.FAR, sight)
         repeat(2) { read(part) }
         assertEquals(Sight.RECEIPT, sight)
         // Once is not enough to say that the reader does not work.
@@ -464,7 +468,7 @@ class AppTest {
         val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
         val steps = mutableListOf<Float>()
         while (read(wrong) != Scan.TAKE) steps += progress
-        assertEquals(listOf(0f, 0.4f, 0.6f, 0.8f), steps)
+        assertEquals(listOf(0.2f, 0.4f, 0.6f, 0.8f), steps)
         assertEquals(0.9f, progress)
 
         back(); newBill()
@@ -472,10 +476,26 @@ class AppTest {
         read(page("Hola")); assertTrue(progress > 0.5f && progress < 0.8f)
         repeat(3) { read(page("Hola")) }
         assertEquals(0f, progress)
-        repeat(2) { read(page(*receipt)) }
+        assertFalse(hasTotal)
+        read(page(*receipt))
+        assertTrue(hasTotal)
+        read(page(*receipt))
         assertEquals(1f, progress)
         newBill()
         assertEquals(0f, progress)
+        assertFalse(hasTotal)
+    }
+
+    @Test
+    fun theCameraRemembersTheTotal() = with(app()) {
+        newBill()
+        val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
+        repeat(2) { read(wrong) }
+        // The total is lost for a moment, and then the receipt.
+        read(page("Pan | 4,50", "Vino | 12,00"))
+        assertTrue(hasTotal)
+        read(page("Hola"))
+        assertTrue(hasTotal)
     }
 
     @Test

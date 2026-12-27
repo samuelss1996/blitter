@@ -32,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -55,6 +53,8 @@ import org.jetbrains.compose.resources.stringResource
 private val DarkRoom = Color(0xFF111111)
 /** From here on, the camera says that it is almost there. */
 private const val ALMOST = 0.7f
+/** Before this, it is too soon to say what is missing. */
+private const val FIRST = 0.2f
 
 @Composable
 fun CameraScreen(app: App, platform: Platform) {
@@ -106,15 +106,24 @@ private fun Camera(app: App, platform: Platform) {
         val got = app.sight == Sight.GOT_IT
         val help = when {
             got -> Res.string.got_it
-            app.progress > ALMOST -> Res.string.almost
             reading || caught || given -> Res.string.reading
             app.sight == Sight.NO_READER -> Res.string.no_reader
-            app.sight == Sight.RECEIPT -> Res.string.reading_receipt
+            app.sight == Sight.RECEIPT -> when {
+                app.progress < FIRST -> Res.string.reading_receipt
+                !app.hasTotal -> Res.string.total_missing
+                app.progress > ALMOST -> Res.string.almost
+                else -> Res.string.checking_sum
+            }
+            app.sight == Sight.FAR -> Res.string.too_far
             rest -> Res.string.photo_rest_tip
             else -> Res.string.photo_tip
         }
         val part = animateFloatAsState(app.progress, if (LocalStill.current) snap() else tween(220))
-        val frame = Modifier.framed(Color.White, 3.5.dp, Color(0xFF6F95FF)) { part.value }
+        val frame = Modifier.framed(Color.White, 3.5.dp)
+        val noReader = help == Res.string.no_reader
+        // A photo from somewhere else is read at once.
+        val measured = !noReader && !given && (caught || !reading)
+        val advice = @Composable { if (s.overlay == null) Advice(stringResource(help), got, working = !got && !noReader, part.takeIf { measured }, Modifier.padding(horizontal = 12.dp)) }
         val light = @Composable { RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch } }
         val close = @Composable { RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() } }
         val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }
@@ -131,13 +140,12 @@ private fun Camera(app: App, platform: Platform) {
             val inside = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             if (isLow()) Row(inside.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween) { close(); pickFromGallery() }
-                Box(Modifier.weight(1f).fillMaxHeight().then(frame), Alignment.BottomCenter) { Help(stringResource(help), hidden = got, Modifier.padding(16.dp)) }
+                Box(Modifier.weight(1f).fillMaxHeight().then(frame), Alignment.Center) { advice() }
                 Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.End) { light(); writeByHand() }
             }
             else Column(inside.padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) { close(); light() }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).then(frame))
-                Help(stringResource(help), hidden = got, Modifier.padding(horizontal = 20.dp))
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).then(frame), Alignment.Center) { advice() }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) { pickFromGallery(); writeByHand() }
             }
         }
@@ -174,12 +182,6 @@ private fun RoundButton(icon: Icon, label: String, on: Boolean? = null, action: 
         .semantics { if (on != null) toggleableState = ToggleableState(on) },
     Alignment.Center,
 ) { Drawing(icon, color = if (on == true) Color.Black else Color.White) }
-
-/** What to do now. When [hidden], only screen readers get it: the closed frame says the same. */
-@Composable
-private fun Help(text: String, hidden: Boolean, modifier: Modifier) = Box(
-    modifier.background(if (hidden) Color.Transparent else Color(0xBB000000), Soft).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-) { Say(text, size = 14.5f, color = if (hidden) Color.Transparent else Color.White, weight = FontWeight.Medium, align = TextAlign.Center) }
 
 @Composable
 private fun LabelledIcon(icon: Icon, text: String, action: () -> Unit) = Row(

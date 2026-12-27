@@ -78,7 +78,7 @@ private val rings = listOf(
     "M70 5C45 0 5 3 3 19 2 33 30 38 55 37 82 36 98 29 97 17 96 7 75 3 52 3",
 ).map { path(it) }
 private class Side(val path: Path, val isWide: Boolean)
-/** From each corner to the middle of its sides, first the wide one. Together they close the frame. */
+/** From each corner to the middle of its sides, first the wide one. */
 private val sides = listOf(
     "M2.400 2.400C15 1.500 32 2.300 50 1.900", "M2.400 2.400C1.600 16 2.400 33 2 50", "M97.600 2.200C84 2.900 66 1.700 50 1.900", "M97.600 2.200C98.300 18 97.700 34 98 50",
     "M97.700 97.700C83 98.200 67 97.500 50 98", "M97.700 97.700C98.300 84 97.600 67 98 50", "M2.300 97.600C16 98.300 34 97.700 50 98", "M2.300 97.600C1.700 82 2.300 66 2 50",
@@ -100,17 +100,11 @@ fun Modifier.circled(color: Color, kind: Int = 0, x: Dp = 6.dp, y: Dp = 6.dp, st
     if (part() > 0) stretched(rings[kind.mod(rings.size)], 100f, 40f, Rect(-x.toPx(), -y.toPx(), size.width + x.toPx(), size.height + y.toPx()), color, stroke, part())
 }
 
-/** Four corners by hand. With [part], they are painted in [grown] and get longer until they close at 1. */
-fun Modifier.framed(color: Color, stroke: Dp = 3.dp, grown: Color = color, part: () -> Float = { 0f }) = drawWithContent {
+/** Four corners by hand. */
+fun Modifier.framed(color: Color, stroke: Dp = 3.dp) = drawWithContent {
     drawContent()
-    val area = Rect(Offset.Zero, size)
-    val now = part()
-    for (side in sides) {
-        // As long in both directions, whatever the shape.
-        val corner = size.minDimension * 0.15f / (if (side.isWide) size.width else size.height) * 2
-        if (now < corner) stretched(side.path, 100f, 100f, area, color, stroke, corner)
-        if (now > 0) stretched(side.path, 100f, 100f, area, grown, stroke * 1.5f, now)
-    }
+    // As long in both directions, whatever the shape.
+    for (side in sides) stretched(side.path, 100f, 100f, Rect(Offset.Zero, size), color, stroke, size.minDimension * 0.15f / (if (side.isWide) size.width else size.height) * 2)
 }
 
 @Composable

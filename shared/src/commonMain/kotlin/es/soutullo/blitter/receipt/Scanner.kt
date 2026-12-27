@@ -56,10 +56,13 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
     /** There is a receipt, and not only for a moment. */
     val hasReceipt get() = (candidate?.points ?: 0) > 1
 
+    /** The best that was read of what is in front has a total. */
+    val hasTotal get() = (taken ?: candidate?.best?.whole)?.total != null
+
     /** How much there is of what is needed, from 0 to 1. It goes back when the receipt is not seen. It only gets to the end if everything adds up. */
     val progress: Float get() {
         taken?.let { return if (it.balanced) 1f else ALMOST }
-        val c = candidate?.takeIf { hasReceipt } ?: return 0f
+        val c = candidate ?: return 0f
         return minOf(c.near, ALMOST) * c.points / c.most
     }
 

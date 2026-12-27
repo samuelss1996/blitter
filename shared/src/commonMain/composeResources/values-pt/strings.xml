@@ -42,8 +42,8 @@
     <string name="by_hand">À mão</string>
     <string name="from_gallery">Da galeria</string>
     <string name="write_by_hand">Escrever à mão</string>
-    <string name="photo_tip">Do primeiro produto até o total</string>
-    <string name="photo_rest_tip">Agora, a parte de baixo</string>
+    <string name="photo_tip">Aponte para a nota\nDo primeiro produto até o total</string>
+    <string name="photo_rest_tip">Agora aponte para a parte de baixo</string>
     <string name="got_it">Peguei</string>
     <string name="reading">Lendo…</string>
     <string name="reading_receipt">Lendo, continue apontando</string>
@@ -208,6 +208,9 @@
     <string name="price_of">Preço de %1$s</string>
     <string name="doubtful">Pode estar mal lido</string>
     <string name="in_photo">Como aparece na foto</string>
+    <string name="total_missing">Mostre também o total</string>
+    <string name="checking_sum">Conferindo a soma…</string>
+    <string name="too_far">Chegue mais perto</string>
     <plurals name="people">
         <item quantity="one">%1$d pessoa</item>
         <item quantity="other">%1$d pessoas</item>

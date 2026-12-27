@@ -50,8 +50,8 @@
     <string name="by_hand">By hand</string>
     <string name="from_gallery">From gallery</string>
     <string name="write_by_hand">Write it by hand</string>
-    <string name="photo_tip">From the first product to the total</string>
-    <string name="photo_rest_tip">Now the lower part</string>
+    <string name="photo_tip">Point at the receipt\nFrom the first product to the total</string>
+    <string name="photo_rest_tip">Now point at the lower part</string>
     <string name="got_it">Got it</string>
     <string name="reading">Reading…</string>
     <string name="reading_receipt">Reading, keep pointing</string>
@@ -232,6 +232,9 @@
     <string name="price_of">Price of %1$s</string>
     <string name="doubtful">May be misread</string>
     <string name="in_photo">As seen in the photo</string>
+    <string name="total_missing">Show the total too</string>
+    <string name="checking_sum">Checking the sum…</string>
+    <string name="too_far">Move a little closer</string>
     <plurals name="people">
         <item quantity="one">%1$d person</item>
         <item quantity="other">%1$d people</item>

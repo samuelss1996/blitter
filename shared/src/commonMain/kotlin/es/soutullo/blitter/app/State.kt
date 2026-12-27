@@ -34,7 +34,7 @@ sealed interface Screen {
 data class Leaving(val person: Person, val before: Bill)
 
 /** What the camera has in front. */
-enum class Sight { NOTHING, RECEIPT, GOT_IT, NO_READER }
+enum class Sight { NOTHING, RECEIPT, GOT_IT, NO_READER, /** There is text, but too small to read it. */ FAR }
 
 /** What is on top of the screen. Going back closes it first. */
 sealed interface Overlay {
