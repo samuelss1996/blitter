@@ -124,6 +124,8 @@ class App(
     private fun edit(change: (Bill) -> Bill) = set(state.with(change(bill)).copy(undo = null, focus = null))
 
     fun undo() { state.undo?.let { set(it.state) } }
+    /** The message leaves, if it is still that one. */
+    fun forgetUndo(undo: Undo) { if (state.undo === undo) state = state.copy(undo = null) }
     fun focusOn(focus: Focus) { state = state.copy(focus = focus) }
     fun focused() { if (state.focus != null) state = state.copy(focus = null) }
 
