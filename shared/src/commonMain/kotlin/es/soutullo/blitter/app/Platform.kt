@@ -29,7 +29,7 @@ interface Platform {
     fun loadSettings(): Settings
     fun saveSettings(settings: Settings)
 
-    fun share(image: ImageBitmap, title: String)
+    suspend fun share(image: ImageBitmap, title: String)
     /** False if there is no mail app. */
     fun writeToDeveloper(): Boolean
     val developerMail: String

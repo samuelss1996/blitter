@@ -32,11 +32,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,6 +137,11 @@ fun ReviewScreen(app: App, platform: Platform) {
         over = { OnTop(app) { seen, overlay -> if (overlay is Overlay.Photo && photos.isNotEmpty()) PhotoScreen(seen, platform, bill, photos) } },
     ) {
         val still = LocalStill.current
+        val zero = money.text(0)
+        val notProduct = stringResource(Res.string.not_a_product)
+        // In a very long one, the lines that are not seen yet are made little by little.
+        var made by remember { mutableIntStateOf(SEEN) }
+        LaunchedEffect(Unit) { while (made < (app.state.bill?.lines?.size ?: 0)) { withFrameNanos { }; made += SEEN / 2 }; made = Int.MAX_VALUE }
         Column(
             Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
@@ -142,17 +149,20 @@ fun ReviewScreen(app: App, platform: Platform) {
             val rows = bill.lines.map { it.id to it } + (bill.nextId to null)
             Rows(rows, { it.first }) { (id, line) ->
                 val i = rows.indexOfFirst { it.first == id }
-                Printing(i, screen.fresh && !still) {
+                // Only the line that changes is drawn again while writing.
+                val next = rows.getOrNull(i + 1)?.first ?: (id + 1)
+                if (i > made && line != null) Spacer(Modifier.height(tall(44.dp, 28f)))
+                else Printing(i, screen.fresh && !still) {
                     EntryRow(
                         app, id, line?.name.orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
                         editing = { line?.amount?.takeIf { it != 0L }?.let(money::plain).orEmpty() },
                         amountDoubt = line?.amountDoubt == true && !bill.balanced,
-                        ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, onFocus = onFocus(id),
+                        ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, wanted = s.focus, zero = zero, onFocus = remember(id) { onFocus(id) },
                         onName = { app.nameLine(id, it) }, onAmount = { app.amountLine(id, it) },
                         nextOnName = { if (line?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
-                        nextOnAmount = { app.focusOn(Focus.Name(rows.getOrNull(i + 1)?.first ?: (id + 1))) },
+                        nextOnAmount = { app.focusOn(Focus.Name(next)) },
                         onDelete = { focus.clearFocus(); app.deleteLine(id) },
-                        change = stringResource(Res.string.not_a_product).takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) },
+                        change = notProduct.takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) },
                     ) { line?.area?.let { PhotoPiece(photos[it.photo], it, Modifier.weight(1f)) } }
                 }
             }
@@ -164,7 +174,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                         if (charge.percent != null) charge.percent.takeIf { it > 0 }?.let { percentText(it, money.decimal) }.orEmpty()
                         else charge.amount.takeIf { it != 0L }?.let { money.plain(kotlin.math.abs(it)) }.orEmpty()
                     },
-                    current = current == charge.id, onFocus = onFocus(charge.id), onName = { app.nameCharge(charge.id, it) },
+                    current = current == charge.id, wanted = s.focus, zero = zero, onFocus = remember(charge.id) { onFocus(charge.id) }, onName = { app.nameCharge(charge.id, it) },
                     onAmount = { app.amountCharge(charge.id, it) }, nextOnName = { app.focusOn(Focus.Amount(charge.id)) }, nextOnAmount = { focus.clearFocus() },
                     onDelete = { focus.clearFocus(); app.deleteCharge(charge.id) },
                     change = stringResource(Res.string.is_a_product).takeIf { charge.amount != 0L }, onChange = { focus.clearFocus(); app.isAProduct(charge.id) },
@@ -188,19 +198,21 @@ fun ReviewScreen(app: App, platform: Platform) {
 
 private const val NAME = -1
 private const val TOTAL = 0
+/** More lines than any phone shows at once. */
+private const val SEEN = 24
 
 /** Lines appear one after another, like a printer. */
 @Composable
 private fun Printing(place: Int, on: Boolean, content: @Composable () -> Unit) {
     val shown = remember { Animatable(if (on) 0f else 1f) }
-    LaunchedEffect(Unit) { if (on) { delay(60L + place * 45L); shown.animateTo(1f, tween(90)) } }
+    LaunchedEffect(Unit) { if (on) { delay(60L + minOf(place, SEEN) * 45L); shown.animateTo(1f, tween(90)) } }
     Box(Modifier.graphicsLayer { alpha = if (shown.value > 0) 1f else 0.01f; translationY = (shown.value - 1) * 6.dp.toPx() }) { content() }
 }
 
 @Composable
 private fun EntryRow(
     app: App, id: Int, name: String, amount: String, editing: () -> String, amountDoubt: Boolean = false,
-    ghost: Boolean = false, alone: Boolean = false, current: Boolean, onFocus: (Boolean) -> Unit, onName: (String) -> Unit, onAmount: (String) -> Unit,
+    ghost: Boolean = false, alone: Boolean = false, current: Boolean, wanted: Focus?, zero: String, onFocus: (Boolean) -> Unit, onName: (String) -> Unit, onAmount: (String) -> Unit,
     nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, change: String?, onChange: () -> Unit,
     tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
@@ -208,7 +220,6 @@ private fun EntryRow(
     val printed = letters.printed(15f, colors.ink)
     val hint = letters.printed(15f, colors.hint)
     val measurer = rememberTextMeasurer()
-    val wanted = app.state.focus
     // The field scrolls into view on its own, but what appears under it does not.
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(current) { if (current) { delay(350); view.bringIntoView() } }
@@ -234,7 +245,7 @@ private fun EntryRow(
                 amount, onAmount, amountStyle, if (name.isBlank()) stringResource(Res.string.price) else stringResource(Res.string.price_of, name),
                 Modifier.width(width.coerceIn(grown(96.dp), grown(190.dp))).height(tall(44.dp, 28f))
                     .then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat()).semantics { stateDescription = doubt } else Modifier),
-                editing = editing, hint = if (!ghost || current || alone) app.money.text(0) else "", hintStyle = hint.copy(textAlign = TextAlign.End),
+                editing = editing, hint = if (!ghost || current || alone) zero else "", hintStyle = hint.copy(textAlign = TextAlign.End),
                 onAction = nextOnAmount, wanted = wanted == Focus.Amount(id), onWanted = app::focused, onFocus = onFocus,
             )
         }

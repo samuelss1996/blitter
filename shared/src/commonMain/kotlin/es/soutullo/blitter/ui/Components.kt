@@ -349,7 +349,8 @@ fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, c
     Box(Modifier.matchParentSize().appearing(shown).background(colors.scrim).closing(onClose))
     val shape = if (ticket) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Box(
-        Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
+        // A long one leaves something to tap above it.
+        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 24.dp).widthIn(max = 520.dp).fillMaxWidth()
             .graphicsLayer { translationY = (1 - shown()) * size.height }
             .clip(shape).background(colors.sheet).pointerInput(Unit) { detectTapGestures { } }
             .then(if (ticket) Modifier.dashedLine(colors.dash, top = true) else Modifier).semantics { paneTitle = title },
