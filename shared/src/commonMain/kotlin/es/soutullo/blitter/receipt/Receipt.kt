@@ -30,11 +30,12 @@ data class ReadCharge(val kind: ChargeKind, val item: ReadItem)
 
 /**
  * [totalAt] is the line of the total, if it is in the same photo. When [moreAfter], there is a higher total later, that the
- * lines do not explain: this one may be only of a part. [lines] are all the ones with a price, whatever they are.
+ * lines do not explain: this one may be only of a part. [mayBePart] when its name says so, like "Total food". [lines] are all the
+ * ones with a price, whatever they are.
  */
 data class Receipt(
     val name: String?, val items: List<ReadItem>, val charges: List<ReadCharge>, val total: Long?, val totalAt: ReadItem? = null, val moreAfter: Boolean = false,
-    val lines: List<ReadItem> = emptyList(),
+    val lines: List<ReadItem> = emptyList(), val mayBePart: Boolean = false,
 ) {
     val sum get() = items.sumOf { it.amount } + charges.sumOf { it.item.amount }
     /** What the sum lacks or exceeds. */
@@ -65,7 +66,7 @@ data class Receipt(
             items + next.items.drop(repeated).map { it.copy(photo = photo) },
             charges.filter { c -> next.charges.none { it.item.amount == c.item.amount && it.kind == c.kind } } +
                 next.charges.map { it.copy(item = it.item.copy(photo = photo)) },
-            next.total ?: total, next.totalAt, next.moreAfter,
+            next.total ?: total, next.totalAt, next.moreAfter, mayBePart = next.mayBePart,
         ).withoutIncludedTaxes()
     }
 }
