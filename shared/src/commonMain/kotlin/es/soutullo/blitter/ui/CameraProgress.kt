@@ -3,6 +3,7 @@ package es.soutullo.blitter.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -71,11 +72,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 private val Shade = Color(0xBB000000)
 /** The receipt is seen through it. The letters have a shadow of their own, to be read over white paper. */
 private val Veil = Color(0x80000000)
+/** The same up and down. The usual easing goes fast from the top and stays long at the bottom. */
+private val Breath = Easing { (1 - cos(it * PI.toFloat())) / 2 }
 private val Lifted = Shadow(Color(0xCC000000), Offset(0f, 1f), 5f)
 private val Filled = Color(0xFF6F95FF)
 
@@ -85,7 +90,7 @@ fun Advice(style: CameraStyle, text: String, got: Boolean, working: Boolean, par
     val shown = if (got || LocalStill.current) text else lasting(text)
     val done = turning(got)
     val rested = turning(!working)
-    val breath = if (LocalStill.current) null else rememberInfiniteTransition().animateFloat(1f, 0.5f, infiniteRepeatable(tween(900), RepeatMode.Reverse))
+    val breath = if (LocalStill.current) null else rememberInfiniteTransition().animateFloat(1f, 0.7f, infiniteRepeatable(tween(900, easing = Breath), RepeatMode.Reverse))
     Column(
         modifier.graphicsLayer { alpha = lerp(breath?.value ?: 1f, 1f, rested.value) }.drawBehind { drawRoundRect(lerp(Veil, Light.button, done.value), cornerRadius = CornerRadius(10.dp.toPx())) }.padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
