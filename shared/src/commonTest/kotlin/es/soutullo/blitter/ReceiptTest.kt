@@ -68,6 +68,19 @@ class ReceiptTest {
         assertTrue(tip.balanced && tip.charges.isEmpty())
     }
 
+    /** Two readings are enough: a higher amount after a plain "Total" does not mean that something is missing. */
+    @Test
+    fun aPlainTotalIsTheEnd() {
+        for (after in listOf(
+            listOf("Cambio | 28,00", "Total entregado | 50,00"), listOf("Total entregado | 50,00", "Cambio | 28,00"), listOf("Entregado | 50,00", "Efectivo | 50,00"),
+            listOf("Saldo anterior | 61,00", "Saldo total | 63,20"), listOf("10% | 2,20", "Total | 24,20"), listOf("IVA 10% | 2,00", "Total | 22,00"),
+        )) for (total in listOf("TOTAL", "Total a pagar", "TOTAL EUR")) {
+            val r = read("Pan de molde | 10,00", "Vino tinto | 12,00", "$total | 22,00", *after.toTypedArray())
+            assertEquals(2_200L, r.total, "$total $after")
+            assertTrue(r.balanced && !r.moreAfter && r.charges.isEmpty(), "$total $after")
+        }
+    }
+
     @Test
     fun signsThatAreNotThere() {
         // The end of a name that was cut, not a discount.

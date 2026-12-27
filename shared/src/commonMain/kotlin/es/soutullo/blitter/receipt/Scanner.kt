@@ -33,7 +33,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         /** How many times the same was read. */
         val times = mutableMapOf<List<Long?>, Int>()
         val balanced = mutableMapOf<Long, Int>()
-        /** The highest total of the readings that add up. A lower one may be only of a part. */
+        /** The highest total of the readings that add up. One like "Total food" that is lower is only of a part. */
         var highest = 0L
         val agreement = Agreement()
         fun times(reading: Reading) = times[reading.prices] ?: 0
@@ -87,7 +87,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         c.agreement.add(shot)
         var part: Receipt? = null
         val all = c.agreement.receipt { title, lines -> understand(title, lines).let { part = it; before?.plus(it, 1) ?: it } }
-        if (all != null && all.total!! >= c.highest) { taken = all; agreed = part; return Scan.TAKE }
+        if (all != null && !(all.mayBePart && all.total!! < c.highest)) { taken = all; agreed = part; return Scan.TAKE }
         val better = c.best.let { it == null || c.isBetter(reading, it) }
         if (better) c.best = reading
         val best = c.best!!
@@ -112,7 +112,7 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         if (now.whole.balanced && !now.whole.moreAfter && now.whole.items.size + now.whole.charges.size > 1) {
             val total = now.whole.total!!
             balanced[total] = (balanced[total] ?: 0) + 1
-            if (balanced[total]!! >= SURE && total >= highest) return true
+            if (balanced[total]!! >= SURE && !(now.whole.mayBePart && total < highest)) return true
         }
         return times(now) >= needed(now)
     }
