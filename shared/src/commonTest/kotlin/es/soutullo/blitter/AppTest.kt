@@ -291,6 +291,21 @@ class AppTest {
     }
 
     @Test
+    fun theMessageLeavesOnItsOwn() = with(app()) {
+        photo(); deleteLine(line("Pan"))
+        val first = state.undo!!
+        nameLine(bill.lines.first().id, "Otro"); deleteLine(bill.lines.last().id)
+        // The time of the first one does not take the second one away.
+        forgetUndo(first)
+        assertNotNull(state.undo)
+        undo(); deleteLine(bill.lines.last().id)
+        val now = bill
+        forgetUndo(state.undo!!)
+        assertNull(state.undo)
+        assertEquals(now, bill)
+    }
+
+    @Test
     fun aProductThatIsACharge() = with(app()) {
         photo()
         val id = line("Pan"); val before = bill
