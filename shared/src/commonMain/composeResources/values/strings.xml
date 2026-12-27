@@ -125,6 +125,9 @@
     <string name="among_all">Everyone</string>
     <string name="fewer">Fewer shares of %1$s</string>
     <string name="more">More shares of %1$s</string>
+    <string name="say_shares">Say how much they had</string>
+    <string name="say_shares_you">Say how much you had</string>
+    <string name="hide_shares">Hide quantities</string>
     <string name="next_person">Next: %1$s</string>
     <string name="next_you">Next: you</string>
     <string name="see_rest">See what is left</string>
