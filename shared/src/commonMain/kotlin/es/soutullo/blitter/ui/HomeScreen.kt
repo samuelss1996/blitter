@@ -177,9 +177,9 @@ private fun NewBill(app: App) {
 
 /** A loose piece of paper, casting a shadow on the desk. */
 @Composable
-private fun Modifier.paper(tilt: Float): Modifier {
+fun Modifier.paper(tilt: Float = 0f): Modifier {
     // Without a layer of its own: a ticket that leaves the list would lose it before fading out.
-    val rotated = drawWithContent { rotate(tilt) { this@drawWithContent.drawContent() } }
+    val rotated = if (tilt == 0f) this else drawWithContent { rotate(tilt) { this@drawWithContent.drawContent() } }
     val cast = if (colors.dark) rotated else rotated
         .dropShadow(TornPaper, Shadow(9.dp, Color.Black.copy(alpha = 0.11f), offset = DpOffset(0.dp, 5.dp)))
         .dropShadow(TornPaper, Shadow(1.dp, Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp)))

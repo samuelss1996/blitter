@@ -113,7 +113,11 @@ fun Modifier.growing() = if (LocalStill.current) this else animateContentSize(fo
 
 /** From 0 to 1 when it is [on]. */
 @Composable
-fun turning(on: Boolean): State<Float> = animateFloatAsState(if (on) 1f else 0f, if (LocalStill.current) snap() else folding())
+fun turning(on: Boolean): State<Float> = following(if (on) 1f else 0f)
+
+/** Goes to [value] at the pace of what folds. */
+@Composable
+fun following(value: Float): State<Float> = animateFloatAsState(value, if (LocalStill.current) snap() else folding())
 
 /** The rows of a list that is all on the page. The new ones make room for themselves, and the ones that are no longer there leave as they were. */
 @Composable

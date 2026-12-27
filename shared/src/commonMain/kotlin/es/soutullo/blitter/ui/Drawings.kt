@@ -48,7 +48,6 @@ enum class Icon(data: String, val filled: Boolean = false) {
     RIGHT("M10 7l5 5-5 5"),
     PLUS("M12 6v12M6 12h12"),
     MINUS("M6 12h12"),
-    SCISSORS(circle(5.5f, 7f, 2.4f) + circle(5.5f, 17f, 2.4f) + "M7.500 8.500L20 17M7.500 15.500L20 7"),
     TIP("M6.500 17.500l11-11" + circle(7.7f, 8f, 2.7f) + circle(16.3f, 16f, 2.7f)),
     COIN(circle(12f, 12f, 8.5f) + "M14.800 9.300c-.5-1-1.500-1.500-2.800-1.500-1.600 0-2.800.8-2.800 2.100 0 2.900 5.700 1.300 5.700 4.200 0 1.300-1.200 2.100-2.900 2.100-1.400 0-2.500-.6-3-1.700M12 6v12"),
     MOON("M19.500 14.500A8 8 0 1 1 9.500 4.500a6.500 6.500 0 0 0 10 10z"),
@@ -121,6 +120,14 @@ fun Tick(modifier: Modifier = Modifier, color: Color = colors.pen) =
 fun Modifier.dashedLine(color: Color, top: Boolean = false, width: Dp = 1.5.dp) = drawBehind {
     val y = if (top) width.toPx() / 2 else size.height - width.toPx() / 2
     dashes(color, y, width.toPx())
+}
+
+/** From a name to its price. */
+fun Modifier.dotted(color: Color) = drawBehind {
+    val step = 4.5.dp.toPx()
+    // Counted from the price, so the dots of all the lines are in columns.
+    var x = size.width - 1.dp.toPx()
+    while (x > 0) { drawCircle(color, 1.dp.toPx(), Offset(x, size.height / 2)); x -= step }
 }
 
 fun DrawScope.dashes(color: Color, y: Float, width: Float, from: Float = 0f, to: Float = size.width) {

@@ -172,13 +172,13 @@ fun Page(
     over()
 }
 
-/** Back, a small text in the middle and, if there are any, buttons on the right. [side] is the room for the buttons. */
+/** Back, a small text in the middle and, if there are any, buttons on the right. */
 @Composable
-fun TopBar(app: App, middle: String = "", spoken: String = middle, side: Dp = 56.dp, right: @Composable RowScope.() -> Unit = {}) =
+fun TopBar(app: App, middle: String = "", spoken: String = middle, right: @Composable RowScope.() -> Unit = {}) =
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 6.dp).heightIn(min = 48.dp)) {
         IconButton(Icon.BACK, stringResource(Res.string.back), Modifier.align(Alignment.CenterStart)) { app.back() }
         if (middle.isNotEmpty()) BasicText(
-            middle, Modifier.align(Alignment.Center).padding(horizontal = side).semantics { contentDescription = spoken }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            middle, Modifier.align(Alignment.Center).padding(horizontal = 56.dp).semantics { contentDescription = spoken }, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = LocalLetters.current.plain(14.5f, colors.faded), autoSize = TextAutoSize.StepBased(10.sp, 14.5.sp, 0.5.sp),
         )
         Row(Modifier.align(Alignment.CenterEnd), content = right)
@@ -229,12 +229,6 @@ fun Footer(app: App, line: Boolean = true, content: @Composable ColumnScope.() -
 private fun Modifier.above() = layout { measurable, constraints ->
     val it = measurable.measure(constraints)
     layout(it.width, 0) { it.place(0, -it.height - 8.dp.roundToPx()) }
-}
-
-/** Does not take any height, so what is around it does not move. */
-fun Modifier.overflowing() = layout { measurable, constraints ->
-    val it = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-    layout(it.width, 0) { it.place(0, -it.height / 2) }
 }
 
 private fun WindowInsets.onlyBottom() = only(WindowInsetsSides.Bottom)

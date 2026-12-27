@@ -1,5 +1,6 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -26,14 +26,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Focus
@@ -57,6 +67,7 @@ import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
 /** "Tip 10%", or only "Tip" if it is a fixed amount. */
@@ -74,19 +85,15 @@ fun SummaryScreen(app: App, platform: Platform) {
     val share = rememberSharing(app, platform)
     Page(
         stringResource(Res.string.bill_title),
+        background = colors.desk,
         header = {
-            val date = "${platform.dayAndMonth(bill.date)} · ${platform.time(bill.date)}"
-            val big = bigLetters()
-            TopBar(app, if (big) "" else date, side = 100.dp) {
+            TopBar(app) {
                 IconButton(Icon.ADD_PERSON, stringResource(Res.string.add_person), color = colors.pen) { app.addPerson() }
                 IconButton(Icon.MORE, stringResource(Res.string.more_options), color = colors.pen) { app.show(Overlay.Menu) }
             }
-            BillName(app, bill)
-            if (big) Printed(date, Modifier.fillMaxWidth().padding(bottom = 12.dp), 12f, colors.faded, align = TextAlign.Center)
         },
         footer = {
-            Footer(app) {
-                TotalRow(stringResource(Res.string.total), Modifier.padding(bottom = 4.dp)) { Amount(money.text(whole.total)) }
+            Footer(app, line = false) {
                 if (split.pending > 0) MainButton(stringResource(Res.string.amount_pending, money.text(split.missing))) { app.sharePending() }
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s.opened) MainButton(stringResource(Res.string.share)) { share(null) }
@@ -107,18 +114,12 @@ fun SummaryScreen(app: App, platform: Platform) {
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState())) {
-            val tip = app.tipName(bill)
-            Rows(bill.people.mapIndexed { i, person -> Part(person, split, i == 0) }, { it.person.id }) { (person, split, first) ->
-                Column {
-                    if (!first) Cut()
-                    PersonPart(app.whileOn(app.state.bill?.people.orEmpty().any { it.id == person.id }), split, person, tip) { share(person.id) }
-                }
-            }
-            Column(Modifier.fillMaxWidth().dashedLine(colors.dash, top = true).padding(horizontal = 8.dp, vertical = 8.dp)) {
+        val sizes = remember { Sizes() }
+        val sums = @Composable {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).dashedLine(colors.dash, top = true).padding(top = 8.dp)) {
                 Total(stringResource(Res.string.subtotal), money.text(whole.subtotal))
                 for ((charge, amount) in whole.charges) Total(app.label(charge), money.text(amount))
-                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     val any = whole.tip > 0
                     Printed(if (any) app.tipName(bill) else stringResource(Res.string.tip), Modifier.weight(1f))
                     if (any) Written(money.text(whole.tip), size = 27f)
@@ -126,7 +127,52 @@ fun SummaryScreen(app: App, platform: Platform) {
                 }
             }
         }
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 6.dp).inTheMiddle(sizes, following(bill.people.size.toFloat())).paper().padding(horizontal = 14.dp).padding(top = 14.dp, bottom = 24.dp)) {
+            BillName(app, bill)
+            Printed("${platform.dayAndMonth(bill.date)} · ${platform.time(bill.date)}", Modifier.fillMaxWidth().padding(bottom = 10.dp), 12f, colors.faded, align = TextAlign.Center)
+            // The total is always seen and, if there is room, what it is made of too.
+            val roomy = !isLow() && !bigLetters() && whole.charges.size <= 2
+            val scroll = rememberScrollState()
+            Column(Modifier.weight(1f, fill = false).fading(scroll, colors.ticket).verticalScroll(scroll)) {
+                val tip = app.tipName(bill)
+                Column(Modifier.noting { sizes.people = it }) {
+                    Rows(bill.people.map { Part(it, split) }, { it.person.id }) { (person, split) ->
+                        PersonPart(app.whileOn(app.state.bill?.people.orEmpty().any { it.id == person.id }), split, person, tip, sizes) { share(person.id) }
+                    }
+                }
+                if (!roomy) sums()
+            }
+            if (roomy) sums()
+            TotalRow(stringResource(Res.string.total), if (roomy) Modifier else Modifier.dashedLine(colors.dash, top = true).padding(top = 6.dp)) { Amount(money.text(whole.total)) }
+        }
     }
+}
+
+/** What goes on above or below is seen fading. */
+private fun Modifier.fading(scroll: ScrollState, paper: Color) = drawWithContent {
+    drawContent()
+    val height = 24.dp.toPx()
+    fun edge(top: Float, from: Color, to: Color) = drawRect(Brush.verticalGradient(listOf(from, to), top, top + height), Offset(0f, top), Size(size.width, height))
+    if (scroll.canScrollBackward) edge(0f, paper, paper.copy(alpha = 0f))
+    if (scroll.canScrollForward) edge(size.height - height, paper.copy(alpha = 0f), paper)
+}
+
+/** Heights in the paper of the bill: all the [people], and one of them when it is [closed]. */
+private class Sizes { var people = 0; var closed = 0 }
+
+private fun Modifier.noting(height: (Int) -> Unit) = layout { it, constraints ->
+    val placed = it.measure(constraints)
+    height(placed.height)
+    layout(placed.width, placed.height) { placed.place(0, 0) }
+}
+
+/** In the middle of its room, as if everyone was closed: opening someone does not move them unless there is no room below. */
+private fun Modifier.inTheMiddle(sizes: Sizes, people: State<Float>) = layout { it, constraints ->
+    val placed = it.measure(constraints.copy(minHeight = 0))
+    val room = constraints.maxHeight - placed.height
+    val closed = placed.height - sizes.people + sizes.closed * people.value
+    val top = ((constraints.maxHeight - closed) / 2).roundToInt().coerceIn(0, room.coerceAtLeast(0))
+    layout(placed.width, constraints.maxHeight) { placed.place(0, top) }
 }
 
 /** The title of the page, which can be changed. A long one has smaller letters. */
@@ -136,7 +182,7 @@ private fun BillName(app: App, bill: Bill) {
     var on by remember { mutableStateOf(false) }
     val letters = LocalLetters.current
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The cursor needs a bit of room too.
         val room = constraints.maxWidth - with(LocalDensity.current) { 6.dp.roundToPx() }
         val color = if (on) colors.pen else colors.ink
@@ -156,29 +202,35 @@ private fun BillName(app: App, bill: Bill) {
 private const val TITLE = 22f
 private const val TITLE_MIN = 11f
 
-/** Where to cut to give each one their part. */
+/** A [name] and dots until the price. */
 @Composable
-private fun Cut() = Box(Modifier.fillMaxWidth().height(2.dp).dashedLine(colors.dash)) {
-    Box(Modifier.offset(x = 8.dp).align(Alignment.CenterStart)) {
-        Drawing(Icon.SCISSORS, Modifier.overflowing().background(colors.paper), 17.dp, if (colors.dark) colors.faded else colors.ink, width = 1.5.dp)
-    }
+private fun Leading(modifier: Modifier, name: @Composable () -> Unit) = Layout({ name(); Box(Modifier.dotted(colors.lightDash)) }, modifier) { (text, dots), constraints ->
+    val gap = 8.dp.roundToPx()
+    val width = constraints.maxWidth
+    val written = text.measure(Constraints(maxWidth = (width - 5 * gap).coerceAtLeast(0)))
+    val rest = dots.measure(Constraints.fixed((width - written.width - 2 * gap).coerceAtLeast(0), 2.dp.roundToPx()))
+    val base = written[FirstBaseline]
+    layout(width, written.height, mapOf(FirstBaseline to base)) { written.place(0, 0); rest.place(written.width + gap, base - rest.height) }
 }
 
-private data class Part(val person: Person, val split: Split, val first: Boolean)
+private data class Part(val person: Person, val split: Split)
 
 @Composable
-private fun PersonPart(app: App, split: Split, person: Person, tip: String, share: () -> Unit) {
+private fun PersonPart(app: App, split: Split, person: Person, tip: String, sizes: Sizes, share: () -> Unit) {
     val id = person.id
     val open = app.state.expanded == id
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         val big = bigLetters()
         val pays = @Composable { Printed(app.money.text(split.pays[id] ?: 0), size = 21f, bold = true, lines = 1) }
         Row(
-            Modifier.fillMaxWidth().tap { app.expand(id) }.semantics { if (open) collapse { app.expand(id); true } else expand { app.expand(id); true } }.heightIn(min = 60.dp),
+            Modifier.fillMaxWidth().tap { app.expand(id) }.semantics { if (open) collapse { app.expand(id); true } else expand { app.expand(id); true } }.noting { sizes.closed = it }.heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).padding(end = 10.dp, top = if (big) 6.dp else 0.dp, bottom = if (big) 12.dp else 0.dp)) { Written(person.name, size = 33f); if (big) pays() }
-            if (!big) pays()
+            if (big) Column(Modifier.weight(1f).padding(end = 10.dp, top = 6.dp, bottom = 12.dp)) { Written(person.name, size = 33f); pays() }
+            else Row(Modifier.weight(1f)) {
+                Leading(Modifier.weight(1f).alignByBaseline()) { Written(person.name, size = 33f) }
+                Box(Modifier.alignByBaseline()) { pays() }
+            }
             val turn = turning(open)
             Drawing(Icon.DOWN, Modifier.padding(start = 2.dp).graphicsLayer { rotationX = turn.value * 180 }, 22.dp, colors.pen, width = 2.dp)
         }
@@ -186,12 +238,12 @@ private fun PersonPart(app: App, split: Split, person: Person, tip: String, shar
             val own = remember(split, id) { split.own(id) }
             if (own.isEmpty()) Printed(stringResource(Res.string.nothing), Modifier.padding(start = 38.dp), 13.5f)
             for (row in own) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) {
-                Printed(sharesText(row), Modifier.widthIn(min = 30.dp), 13.5f, colors.faded)
+                Printed(sharesText(row), Modifier.widthIn(min = 36.dp), 13.5f, colors.faded)
                 Printed(app.nameOf(row, tip), Modifier.weight(1f), 13.5f)
                 Printed(app.money.text(row.amount), size = 13.5f)
             }
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp)) {
-                Link(stringResource(Res.string.correct)) { app.correct(id) }
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                Link(stringResource(Res.string.correct), Modifier.padding(end = 10.dp)) { app.correct(id) }
                 Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
                 if (app.state.bill?.people.orEmpty().size > 1) {
                     val whole = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name)
