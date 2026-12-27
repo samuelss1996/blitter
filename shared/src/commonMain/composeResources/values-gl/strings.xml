@@ -42,8 +42,8 @@
     <string name="by_hand">A man</string>
     <string name="from_gallery">Da galería</string>
     <string name="write_by_hand">Escribilo a man</string>
-    <string name="photo_tip">Que se vexa do primeiro produto ao total</string>
-    <string name="photo_rest_tip">Agora, a parte de abaixo</string>
+    <string name="photo_tip">Enfoca o ticket\nDo primeiro produto ao total</string>
+    <string name="photo_rest_tip">Agora enfoca a parte de abaixo</string>
     <string name="got_it">Téñoo</string>
     <string name="reading">Lendo…</string>
     <string name="reading_receipt">Lendo, segue enfocando</string>
@@ -208,13 +208,6 @@
     <string name="price_of">Prezo de %1$s</string>
     <string name="doubtful">Pode estar mal lido</string>
     <string name="in_photo">Así sae na foto</string>
-    <string name="camera_style">Progreso da cámara</string>
-    <string name="camera_frame">Como estaba</string>
-    <string name="camera_bar">1. Barra</string>
-    <string name="camera_missing">2. O que falta</string>
-    <string name="camera_ticket">3. O tícket escríbese</string>
-    <string name="camera_pen">4. A bolígrafo sobre o tícket</string>
-    <string name="products">Produtos</string>
     <string name="total_missing">Que se vexa tamén o total</string>
     <string name="checking_sum">Comprobando a suma…</string>
     <string name="too_far">Achégate un pouco</string>
@@ -253,9 +246,5 @@
     <plurals name="shares">
         <item quantity="one">%1$d parte</item>
         <item quantity="other">%1$d partes</item>
-    </plurals>
-    <plurals name="products_read">
-        <item quantity="one">%1$d produto</item>
-        <item quantity="other">%1$d produtos</item>
     </plurals>
 </resources>

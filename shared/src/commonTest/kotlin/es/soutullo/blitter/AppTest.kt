@@ -476,26 +476,26 @@ class AppTest {
         read(page("Hola")); assertTrue(progress > 0.5f && progress < 0.8f)
         repeat(3) { read(page("Hola")) }
         assertEquals(0f, progress)
-        assertNull(seen)
+        assertFalse(hasTotal)
         read(page(*receipt))
-        assertTrue(seen!!.now!!.items.all { it.price != null } && seen!!.now!!.totalAt!!.amount == seen!!.best.total)
+        assertTrue(hasTotal)
         read(page(*receipt))
         assertEquals(1f, progress)
         newBill()
         assertEquals(0f, progress)
-        assertNull(seen)
+        assertFalse(hasTotal)
     }
 
     @Test
-    fun theCameraKeepsWhatItSaw() = with(app()) {
+    fun theCameraRemembersTheTotal() = with(app()) {
         newBill()
         val wrong = page("Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
         repeat(2) { read(wrong) }
         // The total is lost for a moment, and then the receipt.
         read(page("Pan | 4,50", "Vino | 12,00"))
-        assertTrue(seen!!.best.total == 4950L && seen!!.now!!.total == null)
+        assertTrue(hasTotal)
         read(page("Hola"))
-        assertTrue(seen!!.best.total == 4950L && seen!!.now == null)
+        assertTrue(hasTotal)
     }
 
     @Test

@@ -56,12 +56,8 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
     /** There is a receipt, and not only for a moment. */
     val hasReceipt get() = (candidate?.points ?: 0) > 1
 
-    /** The best that was read of what is in front, with what the other photos had. */
-    val best: Receipt? get() = taken ?: candidate?.best?.whole
-
-    /** What was read in the last image, or null if it did not look like the others. */
-    var last: Receipt? = null
-        private set
+    /** The best that was read of what is in front has a total. */
+    val hasTotal get() = (taken ?: candidate?.best?.whole)?.total != null
 
     /** How much there is of what is needed, from 0 to 1. It goes back when the receipt is not seen. It only gets to the end if everything adds up. */
     val progress: Float get() {
@@ -79,7 +75,6 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         private set
 
     fun see(shot: Receipt): Scan {
-        last = null
         val reading = if (shot.isReceipt()) Reading(shot, before?.plus(shot, 1) ?: shot) else null
         candidate?.let { c ->
             if (reading != null && reading.looksLike(c.last!!)) return@let
@@ -90,7 +85,6 @@ class Scanner(private val before: Receipt? = null, private val understand: (Stri
         val c = candidate ?: Candidate().also { candidate = it }
         c.points++
         c.last = reading
-        last = shot
         c.times[reading.prices] = c.times(reading) + 1
         reading.whole.total?.let { c.hasTotal = true; if (reading.whole.balanced) c.highest = maxOf(c.highest, it) }
         c.agreement.add(shot)

@@ -61,7 +61,7 @@ class App(
     val money: Money get() = state.bill?.let { moneyOf(it.currency) } ?: usualMoney
 
     /** This app as it is in another [state]: for a screen that is leaving or may come. */
-    fun stillAt(state: State, sight: Sight = this.sight) = copyAt(state, still = true).also { it.sight = sight; if (sight == this.sight) { it.progress = progress; it.seen = seen } }
+    fun stillAt(state: State, sight: Sight = this.sight) = copyAt(state, still = true).also { it.sight = sight; if (sight == this.sight) { it.progress = progress; it.hasTotal = hasTotal } }
 
     /** Where [back] leads, without going. */
     fun beforeThis(): State = copyAt(state, still = false).apply { back() }.state
@@ -233,8 +233,8 @@ class App(
     var progress by mutableFloatStateOf(0f)
         private set
 
-    /** What the camera has read so far. */
-    var seen by mutableStateOf<Seen?>(null)
+    /** The camera has already read the total. */
+    var hasTotal by mutableStateOf(false)
         private set
 
     private fun startReading() {
@@ -242,7 +242,7 @@ class App(
         agreed = null
         sight = Sight.NOTHING
         progress = 0f
-        seen = null
+        hasTotal = false
     }
 
     /** Called for each image of the camera, with what was read in it or null if the reader does not work. */
@@ -257,7 +257,7 @@ class App(
         val scan = now.see(ReceiptParser(money.digits).parse(page))
         now.agreed?.let { agreed = page to it }
         progress = now.progress
-        seen = now.best?.let { Seen(it, now.last, page.ratio) }
+        hasTotal = now.hasTotal
         sight = if (now.taken?.balanced == true) Sight.GOT_IT else if (now.hasReceipt) Sight.RECEIPT else if (page.isFar) Sight.FAR else Sight.NOTHING
         return scan
     }
@@ -722,7 +722,6 @@ class App(
     private fun settings(new: Settings, from: State = state) { set(from.copy(settings = new, undo = null)); saveSettings(new) }
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
-    fun cameraStyle(style: CameraStyle) { settings(state.settings.copy(cameraStyle = style)); show(null) }
     fun vibration(on: Boolean) = settings(state.settings.copy(vibration = on))
     val hasData get() = state.bills.isNotEmpty() || state.trash.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.equals(words.me, ignoreCase = true) }
     fun eraseAll() {

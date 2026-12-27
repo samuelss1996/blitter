@@ -50,7 +50,6 @@ sealed interface Overlay {
     data object Menu : Overlay
     data object RemoveAds : Overlay
     data object Theme : Overlay
-    data object CameraStyle : Overlay
     data object EraseAll : Overlay
     /** What to do with a bill of the trash. */
     data class Deleted(val bill: Long) : Overlay
@@ -63,14 +62,8 @@ sealed interface Overlay {
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
-/** How the camera shows that it is reading. All of them are here to choose one. */
-enum class CameraStyle { FRAME, BAR, MISSING, TICKET, PEN }
-
 /** Without [currency], the one of the country of the phone. [finished]: how many bills were made until the end. */
-data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null, val finished: Int = 0, val vibration: Boolean = true, val cameraStyle: CameraStyle = CameraStyle.MISSING)
-
-/** The [best] reading of the receipt in front of the camera, and the one of the last image, [now], whose height divided by its width is [ratio]. */
-class Seen(val best: Receipt, val now: Receipt?, val ratio: Float)
+data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, val currency: String? = null, val finished: Int = 0, val vibration: Boolean = true)
 
 /** Messages that can be undone. */
 sealed interface Message {

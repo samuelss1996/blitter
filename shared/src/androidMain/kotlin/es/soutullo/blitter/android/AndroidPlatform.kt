@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.FileProvider
 import com.google.android.play.core.review.ReviewManagerFactory
 import es.soutullo.blitter.app.Platform
-import es.soutullo.blitter.app.CameraStyle
 import es.soutullo.blitter.app.Settings
 import es.soutullo.blitter.app.Theme
 import es.soutullo.blitter.model.Money
@@ -147,12 +146,11 @@ class AndroidPlatform(private val context: Context, override val version: String
         val tip = if (preferences.contains(TIP)) preferences.getInt(TIP, 0)
         // Versions 1 and 2 kept a whole percentage.
         else runCatching { preferences.getInt(OLD_TIP, 0) * 100 }.getOrDefault(0)
-        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null), preferences.getInt(FINISHED, 0), preferences.getBoolean(VIBRATION, true),
-            CameraStyle.entries.firstOrNull { it.name == preferences.getString(CAMERA, null) } ?: CameraStyle.MISSING)
+        return Settings(tip, Theme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: Theme.SYSTEM, preferences.getString(CURRENCY, null), preferences.getInt(FINISHED, 0), preferences.getBoolean(VIBRATION, true))
     }
 
     override fun saveSettings(settings: Settings) = preferences.edit().putInt(TIP, settings.defaultTip).putString(THEME, settings.theme.name).putString(CURRENCY, settings.currency).putInt(FINISHED, settings.finished)
-        .putBoolean(VIBRATION, settings.vibration).putString(CAMERA, settings.cameraStyle.name).apply()
+        .putBoolean(VIBRATION, settings.vibration).apply()
 
     // Other apps
 
@@ -245,7 +243,6 @@ class AndroidPlatform(private val context: Context, override val version: String
         const val CURRENCY = "currency"
         const val FINISHED = "finished_bills"
         const val VIBRATION = "vibration"
-        const val CAMERA = "camera_style"
         const val NO_APP = "com.android.fallback"
         val RIGHT_TO_LEFT = setOf(CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC)
         const val DEVELOPER = "samuelsoutullosobral@gmail.com"

@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import es.soutullo.blitter.app.App
-import es.soutullo.blitter.app.CameraStyle
 import es.soutullo.blitter.app.Overlay
 import es.soutullo.blitter.app.Photo
 import es.soutullo.blitter.app.Platform
@@ -104,7 +103,6 @@ private fun Camera(app: App, platform: Platform) {
     else {
         if (opened) platform.WhiteBars()
         var torch by remember { mutableStateOf(false) }
-        val style = s.settings.cameraStyle
         val got = app.sight == Sight.GOT_IT
         val help = when {
             got -> Res.string.got_it
@@ -112,7 +110,7 @@ private fun Camera(app: App, platform: Platform) {
             app.sight == Sight.NO_READER -> Res.string.no_reader
             app.sight == Sight.RECEIPT -> when {
                 app.progress < FIRST -> Res.string.reading_receipt
-                app.seen?.best?.total == null -> Res.string.total_missing
+                !app.hasTotal -> Res.string.total_missing
                 app.progress > ALMOST -> Res.string.almost
                 else -> Res.string.checking_sum
             }
@@ -121,8 +119,11 @@ private fun Camera(app: App, platform: Platform) {
             else -> Res.string.photo_tip
         }
         val part = animateFloatAsState(app.progress, if (LocalStill.current) snap() else tween(220))
-        val frame = Modifier.framed(Color.White, 3.5.dp, Color(0xFF6F95FF)) { if (style == CameraStyle.FRAME) part.value else 0f }
-        val advice = @Composable { if (s.overlay == null) Advice(style, stringResource(help), got, working = !got && help != Res.string.no_reader, part, Modifier.padding(horizontal = 12.dp)) }
+        val frame = Modifier.framed(Color.White, 3.5.dp)
+        val noReader = help == Res.string.no_reader
+        // A photo from somewhere else is read at once.
+        val measured = !noReader && !given && (caught || !reading)
+        val advice = @Composable { if (s.overlay == null) Advice(stringResource(help), got, working = !got && !noReader, part.takeIf { measured }, Modifier.padding(horizontal = 12.dp)) }
         val light = @Composable { RoundButton(Icon.LIGHT, stringResource(Res.string.light), torch) { torch = !torch } }
         val close = @Composable { RoundButton(Icon.CLOSE, stringResource(Res.string.close)) { app.back() } }
         val pickFromGallery = @Composable { LabelledIcon(Icon.GALLERY, stringResource(Res.string.gallery), gallery) }
@@ -136,17 +137,15 @@ private fun Camera(app: App, platform: Platform) {
                 },
                 onPhoto = onPhoto,
             )
-            if (style == CameraStyle.PEN) PenMarks(app, got)
             val inside = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             if (isLow()) Row(inside.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween) { close(); pickFromGallery() }
-                Box(Modifier.weight(1f).fillMaxHeight().then(frame), Alignment.Center) { WhatWasRead(app, style, got, Modifier.align(Alignment.BottomCenter).padding(14.dp)); advice() }
+                Box(Modifier.weight(1f).fillMaxHeight().then(frame), Alignment.Center) { advice() }
                 Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.End) { light(); writeByHand() }
             }
             else Column(inside.padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) { close(); light() }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).then(frame), Alignment.Center) { advice() }
-                WhatWasRead(app, style, got)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) { pickFromGallery(); writeByHand() }
             }
         }
