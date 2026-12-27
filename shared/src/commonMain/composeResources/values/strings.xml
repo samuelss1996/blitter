@@ -91,6 +91,10 @@
     <string name="split">Split</string>
     <string name="split_anyway">Split it as is</string>
     <string name="line_gone">%1$s removed</string>
+    <string name="not_a_product">This is not a product</string>
+    <string name="is_a_product">This is a product</string>
+    <string name="is_charge">%1$s is shared in proportion</string>
+    <string name="is_product_now">%1$s is now a product</string>
 
     <!-- Names -->
     <string name="who_title">Who is here?</string>

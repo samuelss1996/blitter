@@ -290,6 +290,32 @@ class AppTest {
         assertTrue(bill.charges.isEmpty())
     }
 
+    @Test
+    fun aProductThatIsACharge() = with(app()) {
+        photo()
+        val id = line("Pan"); val before = bill
+        notAProduct(id)
+        assertEquals(before.total, bill.total)
+        assertNull(bill.line(id))
+        assertEquals(before.line(id)!!.run { listOf(name, amount, area) }, bill.charges.single().run { listOf(name, amount, area) })
+        assertEquals(ChargeKind.SERVICE, bill.charges.single().kind)
+        // Taking the photo again would lose what the user said.
+        assertFalse(bill.isUntouched)
+        undo()
+        assertEquals(before, bill)
+        // And back.
+        notAProduct(id); isAProduct(id)
+        assertEquals(before.total, bill.total)
+        assertTrue(bill.charges.isEmpty())
+        assertEquals(before.line(id)!!.amount, bill.line(id)!!.amount)
+        // What looked like a discount was a product.
+        addCharge(ChargeKind.DISCOUNT); val offer = bill.charges.single().id
+        nameCharge(offer, "Promo burger"); amountCharge(offer, "4"); isAProduct(offer)
+        assertEquals("Promo burger" to 400L, bill.line(offer)!!.let { it.name to it.amount })
+        nameLine(id, "IVA"); notAProduct(id)
+        assertEquals(ChargeKind.TAX, bill.charges.single().kind)
+    }
+
     /** What a charge is does not depend on its name: only with service the usual tip is not added. */
     @Test
     fun usualTipWithCharges() = with(app()) {
@@ -864,8 +890,8 @@ class AppTest {
             is Screen.Review -> {
                 val line = any(bill.lines.map { it.id } + bill.nextId)!!
                 val charge = any(bill.charges.map { it.id })
-                when (r.nextInt(13)) {
-                    12 -> chooseCurrency(); 0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(ChargeKind.entries.random(r)); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
+                when (r.nextInt(14)) {
+                    13 -> if (r.nextBoolean()) notAProduct(line) else charge?.let { isAProduct(it) }; 12 -> chooseCurrency(); 0, 1 -> nameLine(line, text); 2, 3 -> amountLine(line, text); 4 -> deleteLine(line); 5 -> addCharge(ChargeKind.entries.random(r)); 6 -> readTotal(text); 7 -> tidyReview(); 8 -> renameBill(text)
                     9 -> if (charge != null) when (r.nextInt(4)) { 0 -> amountCharge(charge, text); 1 -> nameCharge(charge, text); 2 -> chargeAsPercent(charge, r.nextBoolean()); else -> deleteCharge(charge) }
                     else -> reviewDone()
                 }

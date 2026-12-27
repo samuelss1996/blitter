@@ -383,6 +383,21 @@ class App(
         set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(label(charge).ifBlank { words.of(charge.kind) })))
     }
 
+    /** Something that nobody takes, like the delivery: it is shared in proportion. It keeps its place in the photo, and what was marked is lost. */
+    fun notAProduct(id: Int) {
+        val line = bill.line(id) ?: return
+        val kind = ReceiptParser(money.digits).kindOf(line.name, line.amount)
+        val charge = Charge(id, line.name.ifBlank { words.of(kind) }, line.amount, kind = kind, nameByHand = true, amountByHand = line.amountByHand, area = line.area)
+        set(tidied(state.with(bill.copy(lines = bill.lines - line, charges = bill.charges + charge).recalculated())).copy(focus = null).saying(Message.IsCharge(charge.name)))
+    }
+
+    /** A product that looked like something else, or something to share in another way. */
+    fun isAProduct(id: Int) {
+        val charge = bill.charges.firstOrNull { it.id == id } ?: return
+        val line = Line(id, label(charge).ifBlank { words.product }, kotlin.math.abs(charge.amount), nameByHand = true, amountByHand = charge.amountByHand, area = charge.area)
+        set(tidied(state.with(bill.copy(lines = bill.lines + line, charges = bill.charges - charge).recalculated())).copy(focus = null).saying(Message.IsProduct(line.name)))
+    }
+
     fun readTotal(text: String) = edit { it.copy(readTotal = money.parse(text)) }
 
     /** Removes what is empty, names what has no name and turns negative products into discounts. */

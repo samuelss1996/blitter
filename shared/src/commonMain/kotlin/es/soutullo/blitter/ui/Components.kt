@@ -254,6 +254,8 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
 @Composable
 private fun textOf(m: Message): String = when (m) {
     is Message.LineGone -> stringResource(Res.string.line_gone, m.name)
+    is Message.IsCharge -> stringResource(Res.string.is_charge, m.name)
+    is Message.IsProduct -> stringResource(Res.string.is_product_now, m.name)
     is Message.PersonGone -> if (m.person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, m.person.name)
     is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, m.from.name)
     Message.CopyRemoved -> stringResource(Res.string.copy_removed)
