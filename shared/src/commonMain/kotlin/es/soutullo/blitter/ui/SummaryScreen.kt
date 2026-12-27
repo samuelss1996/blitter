@@ -54,7 +54,6 @@ import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.Own
 import es.soutullo.blitter.model.Person
-import es.soutullo.blitter.model.Source
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
@@ -102,7 +101,7 @@ fun SummaryScreen(app: App, platform: Platform) {
             OnTop(app) { seen, overlay ->
                 when (overlay) {
                     Overlay.Tip -> TipSheet(seen, bill, whole)
-                    Overlay.Menu -> Menu(seen, bill)
+                    Overlay.Menu -> Menu(seen)
                     else -> {}
                 }
             }
@@ -219,7 +218,7 @@ private fun Total(name: String, amount: String) = Row(Modifier.fillMaxWidth().he
 }
 
 @Composable
-private fun BoxScope.Menu(app: App, bill: Bill) {
+private fun BoxScope.Menu(app: App) {
     Box(Modifier.matchParentSize().closing { app.show(null) })
     val shown = LocalShown.current
     Box(Modifier.align(Alignment.TopCenter).appearing(shown).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 520.dp).fillMaxWidth(), Alignment.TopEnd) {
@@ -227,7 +226,7 @@ private fun BoxScope.Menu(app: App, bill: Bill) {
             Modifier.padding(top = 56.dp, end = 12.dp).shadow(12.dp, RoundedCornerShape(8.dp)).background(if (colors.dark) colors.buttonOff else colors.paper, RoundedCornerShape(8.dp)).padding(vertical = 6.dp).width(IntrinsicSize.Max),
         ) {
             MenuItem(stringResource(Res.string.rename)) { app.rename() }
-            MenuItem(stringResource(if (bill.source == Source.HAND) Res.string.amend_products else Res.string.amend_receipt)) { app.amend() }
+            MenuItem(stringResource(Res.string.amend_products)) { app.amend() }
             MenuItem(stringResource(Res.string.duplicate)) { app.duplicate() }
             MenuItem(stringResource(Res.string.delete)) { app.delete() }
         }

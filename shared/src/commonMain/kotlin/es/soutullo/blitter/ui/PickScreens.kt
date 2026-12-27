@@ -73,8 +73,7 @@ fun PickScreen(app: App) {
                 Footer(app) {
                     Folding(bill.people.size > 1 && bill.lines.any { app.has(it, person.id) }) {
                         Swapping(counting, Modifier.fillMaxWidth()) {
-                            val text = if (it) Res.string.hide_shares else if (me) Res.string.say_shares_you else Res.string.say_shares
-                            Link(stringResource(text), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { counting = !it }
+                            Link(stringResource(if (it) Res.string.hide_shares else Res.string.say_shares), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { counting = !it }
                         }
                     }
                     MainButton(
