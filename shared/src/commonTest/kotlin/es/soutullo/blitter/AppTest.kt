@@ -292,7 +292,7 @@ class AppTest {
 
     @Test
     fun theMessageLeavesOnItsOwn() = with(app()) {
-        picking(); toggleAll()
+        picking(); toggle(line("Pulpo")); toggleAll()
         val first = state.undo!!
         toggleAll()
         // The time of the first one does not take the second one away.
@@ -385,6 +385,32 @@ class AppTest {
         assertTrue("Carme" in state.recents.all)
         startPicking()
         assertFalse("Persona 3" in state.recents.all)
+    }
+
+    @Test
+    fun everythingSaysItOnlyWhenSomethingIsLost() = with(app()) {
+        picking()
+        val nothing = bill
+        // Nothing was marked, or one share of each: the same box takes it back.
+        toggleAll(); assertNull(state.undo)
+        toggleAll(); assertNull(state.undo)
+        assertEquals(nothing, bill)
+        // Some were marked.
+        toggle(line("Pulpo"))
+        val some = bill
+        toggleAll(); assertEquals(Message.AllMarked, state.undo?.message)
+        undo(); assertEquals(some, bill)
+        // Also after trying to fix it with the box.
+        toggleAll(); toggleAll(); assertEquals(Message.AllUnmarked, state.undo?.message)
+        undo(); assertEquals(some, bill)
+        // More than one share.
+        toggleAll(); moreShares(line("Pulpo"), 1)
+        val more = bill
+        toggleAll(); assertEquals(Message.AllUnmarked, state.undo?.message)
+        undo(); assertEquals(more, bill)
+        // It is not mixed with the next person.
+        toggleAll(); pickDone(); toggleAll()
+        assertNull(state.undo)
     }
 
     @Test
