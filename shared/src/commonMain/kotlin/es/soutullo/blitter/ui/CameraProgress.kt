@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 private val Shade = Color(0xBB000000)
+/** The receipt is seen through it. Any lighter, and white letters are hard to read over white paper. */
+private val Veil = Color(0xA0000000)
 private val Filled = Color(0xFF6F95FF)
 
 /** What is happening or what to do now, in the middle of the image: that is where the user looks. */
@@ -74,11 +78,12 @@ fun Advice(style: CameraStyle, text: String, got: Boolean, part: State<Float>, m
     val shown = if (got || LocalStill.current) text else lasting(text)
     val done = turning(got)
     Column(
-        modifier.drawBehind { drawRoundRect(lerp(Color(0xD0000000), Light.button, done.value), cornerRadius = CornerRadius(18.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier.drawBehind { drawRoundRect(lerp(Veil, Light.button, done.value), cornerRadius = CornerRadius(14.dp.toPx())) }.padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedContent(shown, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, { fadeIn(tween(160, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, Alignment.Center) {
-            Say(it, Modifier.widthIn(max = 260.dp), 19f, Color.White, FontWeight.Bold, TextAlign.Center)
+            // With two lines, both of about the same length.
+            BasicText(it, Modifier.widthIn(max = 210.dp), style = LocalLetters.current.plain(15f, Color.White, FontWeight.SemiBold).copy(textAlign = TextAlign.Center, lineBreak = LineBreak.Heading))
         }
         if (style == CameraStyle.BAR) Bar(part)
     }
@@ -105,7 +110,7 @@ fun WhatWasRead(app: App, style: CameraStyle, got: Boolean, modifier: Modifier =
 }
 
 @Composable
-private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 10.dp, bottom = 3.dp).size(220.dp, 6.dp)) {
+private fun Bar(part: State<Float>) = Canvas(Modifier.padding(top = 8.dp, bottom = 3.dp).size(180.dp, 5.dp)) {
     val round = CornerRadius(size.height / 2)
     drawRoundRect(Color(0x44FFFFFF), cornerRadius = round)
     if (part.value > 0) drawRoundRect(Filled, size = Size(maxOf(size.width * part.value, size.height), size.height), cornerRadius = round)
