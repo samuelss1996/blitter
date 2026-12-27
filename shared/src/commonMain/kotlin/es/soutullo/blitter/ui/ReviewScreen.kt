@@ -146,7 +146,6 @@ fun ReviewScreen(app: App, platform: Platform) {
                     EntryRow(
                         app, id, line?.name.orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
                         editing = { line?.amount?.takeIf { it != 0L }?.let(money::plain).orEmpty() },
-                        nameByHand = line?.nameByHand ?: true, amountByHand = line?.amountByHand ?: true,
                         nameDoubt = line?.nameDoubt == true, amountDoubt = line?.amountDoubt == true,
                         ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, onFocus = onFocus(id),
                         onName = { app.nameLine(id, it) }, onAmount = { app.amountLine(id, it) },
@@ -165,7 +164,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                         if (charge.percent != null) charge.percent.takeIf { it > 0 }?.let { percentText(it, money.decimal) }.orEmpty()
                         else charge.amount.takeIf { it != 0L }?.let { money.plain(kotlin.math.abs(it)) }.orEmpty()
                     },
-                    nameByHand = charge.nameByHand, amountByHand = charge.amountByHand, current = current == charge.id, onFocus = onFocus(charge.id), onName = { app.nameCharge(charge.id, it) },
+                    current = current == charge.id, onFocus = onFocus(charge.id), onName = { app.nameCharge(charge.id, it) },
                     onAmount = { app.amountCharge(charge.id, it) }, nextOnName = { app.focusOn(Focus.Amount(charge.id)) }, nextOnAmount = { focus.clearFocus() },
                     onDelete = { focus.clearFocus(); app.deleteCharge(charge.id) },
                     change = stringResource(Res.string.is_a_product).takeIf { charge.amount != 0L }, onChange = { focus.clearFocus(); app.isAProduct(charge.id) },
@@ -200,14 +199,14 @@ private fun Printing(place: Int, on: Boolean, content: @Composable () -> Unit) {
 
 @Composable
 private fun EntryRow(
-    app: App, id: Int, name: String, amount: String, editing: () -> String, nameByHand: Boolean, amountByHand: Boolean, nameDoubt: Boolean = false, amountDoubt: Boolean = false,
+    app: App, id: Int, name: String, amount: String, editing: () -> String, nameDoubt: Boolean = false, amountDoubt: Boolean = false,
     ghost: Boolean = false, alone: Boolean = false, current: Boolean, onFocus: (Boolean) -> Unit, onName: (String) -> Unit, onAmount: (String) -> Unit,
     nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, change: String?, onChange: () -> Unit,
     tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val letters = LocalLetters.current
     val printed = letters.printed(15f, colors.ink)
-    val written = letters.written(24f, colors.pen)
+    val hint = letters.printed(15f, colors.hint)
     val measurer = rememberTextMeasurer()
     val wanted = app.state.focus
     // The field scrolls into view on its own, but what appears under it does not.
@@ -220,23 +219,22 @@ private fun EntryRow(
         ).padding(horizontal = 6.dp),
     ) {
         val doubt = stringResource(Res.string.doubtful)
-        val nameStyle = if (nameByHand) written else printed
         val nameField = @Composable { modifier: Modifier ->
             Field(
-                name, onName, nameStyle, stringResource(Res.string.product),
+                name, onName, printed, stringResource(Res.string.product),
                 modifier.height(tall(44.dp, 28f)).then(if (nameDoubt) Modifier.doubtful(colors.pen, measurer.measure(name, printed).size.width.toFloat(), false).semantics { stateDescription = doubt } else Modifier),
-                hint = if (ghost) stringResource(Res.string.product) else "", hintStyle = letters.written(24f, colors.hint),
+                hint = if (ghost) stringResource(Res.string.product) else "", hintStyle = hint,
                 onAction = nextOnName, wanted = wanted == Focus.Name(id), onWanted = app::focused, onFocus = onFocus,
             )
         }
-        val amountStyle = (if (amountByHand) written else printed).copy(textAlign = TextAlign.End)
+        val amountStyle = printed.copy(textAlign = TextAlign.End)
         val amountField = @Composable {
             val width = with(LocalDensity.current) { measurer.measure(amount, amountStyle, maxLines = 1).size.width.toDp() } + 10.dp
             Field(
                 amount, onAmount, amountStyle, if (name.isBlank()) stringResource(Res.string.price) else stringResource(Res.string.price_of, name),
                 Modifier.width(width.coerceIn(grown(96.dp), grown(190.dp))).height(tall(44.dp, 28f))
                     .then(if (amountDoubt) Modifier.doubtful(colors.pen, measurer.measure(amount, printed).size.width.toFloat(), true).semantics { stateDescription = doubt } else Modifier),
-                editing = editing, hint = if (!ghost || current || alone) app.money.text(0) else "", hintStyle = letters.written(24f, colors.hint).copy(textAlign = TextAlign.End),
+                editing = editing, hint = if (!ghost || current || alone) app.money.text(0) else "", hintStyle = hint.copy(textAlign = TextAlign.End),
                 onAction = nextOnAmount, wanted = wanted == Focus.Amount(id), onWanted = app::focused, onFocus = onFocus,
             )
         }
