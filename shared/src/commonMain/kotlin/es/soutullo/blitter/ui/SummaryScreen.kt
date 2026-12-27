@@ -87,7 +87,7 @@ fun SummaryScreen(app: App, platform: Platform) {
         stringResource(Res.string.bill_title),
         background = colors.desk,
         header = {
-            TopBar(app) {
+            TopBar(app, stringResource(Res.string.bill_title)) {
                 IconButton(Icon.ADD_PERSON, stringResource(Res.string.add_person), color = colors.pen) { app.addPerson() }
                 IconButton(Icon.MORE, stringResource(Res.string.more_options), color = colors.pen) { app.show(Overlay.Menu) }
             }
@@ -127,7 +127,7 @@ fun SummaryScreen(app: App, platform: Platform) {
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 6.dp).inTheMiddle(sizes, following(bill.people.size.toFloat())).paper().padding(horizontal = 14.dp).padding(top = 14.dp, bottom = 24.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 6.dp).inTheMiddle(sizes, following(bill.people.size.toFloat())).growingPaper().padding(horizontal = 14.dp).padding(top = 14.dp, bottom = 24.dp)) {
             BillName(app, bill)
             Printed("${platform.dayAndMonth(bill.date)} · ${platform.time(bill.date)}", Modifier.fillMaxWidth().padding(bottom = 10.dp), 12f, colors.faded, align = TextAlign.Center)
             // The total is always seen and, if there is room, what it is made of too.
