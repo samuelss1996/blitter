@@ -139,6 +139,10 @@ fun WritingEndsWithKeyboard(platform: Platform) {
 @Composable
 fun isLow() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
 
+/** A small phone, on its side or half a screen. */
+@Composable
+fun isShort() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 600.dp }
+
 /** How much bigger than usual the letters are, by the settings of the phone. */
 private val growth @Composable get() = with(LocalDensity.current) { 15.sp.toDp() / 15.dp }
 
@@ -349,7 +353,8 @@ fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, c
     Box(Modifier.matchParentSize().appearing(shown).background(colors.scrim).closing(onClose))
     val shape = if (ticket) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Box(
-        Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
+        // A long one leaves something to tap above it.
+        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 24.dp).widthIn(max = 520.dp).fillMaxWidth()
             .graphicsLayer { translationY = (1 - shown()) * size.height }
             .clip(shape).background(colors.sheet).pointerInput(Unit) { detectTapGestures { } }
             .then(if (ticket) Modifier.dashedLine(colors.dash, top = true) else Modifier).semantics { paneTitle = title },

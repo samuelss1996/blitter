@@ -1,6 +1,11 @@
 package es.soutullo.blitter.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -23,6 +28,9 @@ import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.model.Own
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.res.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.sqrt
 
@@ -30,6 +38,8 @@ private const val WIDTH = 360f
 private const val MARGIN = 22f
 private const val SCALE = 3f
 private const val MAX_PIXELS = 12_000_000f
+/** With more, the letters would be too small to read. */
+private const val MAX_ROWS = 800
 
 /** Returns what shares the bill, or only the part of one person. */
 @Composable
@@ -40,20 +50,31 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
     val total = stringResource(Res.string.total)
     val tip = app.tipName(bill)
     val title = stringResource(Res.string.share_name, bill.name, "%s")
+    val scope = rememberCoroutineScope()
+    var drawing by remember { mutableStateOf(false) }
     return { person ->
         val split = Split(bill)
+        val own = bill.people.filter { person == null || it.id == person }.associateWith { split.own(it.id) }
+        // In a huge bill, only what each one pays. The products of someone can still be shared apart.
+        val detailed = person != null || own.values.sumOf { it.size } <= MAX_ROWS
         val rows = buildList {
             add(Row.Center(bill.name, 18f, true, Light.ink)); add(Row.Center("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", 12f, false, Light.faded))
             add(Row.Dashes)
-            for (p in bill.people) if (person == null || p.id == person) {
+            for ((p, products) in own) {
                 add(Row.Person(p.name, app.money.text(split.pays[p.id] ?: 0)))
-                for (own in split.own(p.id)) add(Row.Own(sharesText(own), app.nameOf(own, tip), app.money.text(own.amount)))
+                if (detailed) for (o in products) add(Row.Own(sharesText(o), app.nameOf(o, tip), app.money.text(o.amount)))
             }
             if (person == null) { add(Row.Dashes); add(Row.Total(total, app.money.text(split.total))) }
             add(Row.Space(8f)); add(Row.Center("Blitter", 12f, false, Light.faded))
         }
         val name = bill.people.firstOrNull { it.id == person }?.name
-        platform.share(draw(rows, measurer, letters), if (name == null) bill.name else title.replace("%s", name))
+        if (!drawing) {
+            drawing = true
+            scope.launch {
+                try { platform.share(withContext(Dispatchers.Default) { draw(rows, measurer, letters) }, if (name == null) bill.name else title.replace("%s", name)) }
+                finally { drawing = false }
+            }
+        }
     }
 }
 

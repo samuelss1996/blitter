@@ -57,6 +57,8 @@ import java.util.Currency
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AndroidPlatform(private val context: Context, override val version: String, private val adUnit: String, logReadings: Boolean) : Platform {
     private var currentActivity = WeakReference<Activity>(null)
@@ -154,8 +156,8 @@ class AndroidPlatform(private val context: Context, override val version: String
 
     // Other apps
 
-    override fun share(image: ImageBitmap, title: String) {
-        val uri = try { saved(image, title) } catch (e: IOException) { Log.e("Blitter", "Could not save the image", e); return }
+    override suspend fun share(image: ImageBitmap, title: String) {
+        val uri = try { withContext(Dispatchers.IO) { saved(image, title) } } catch (e: IOException) { Log.e("Blitter", "Could not save the image", e); return }
         val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newUri(context.contentResolver, title, uri)
         start(Intent.createChooser(send, null))
