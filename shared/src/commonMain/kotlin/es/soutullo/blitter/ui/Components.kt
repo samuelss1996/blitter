@@ -2,10 +2,16 @@
 
 package es.soutullo.blitter.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -51,11 +58,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -63,6 +76,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -83,6 +97,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import es.soutullo.blitter.app.App
@@ -90,7 +105,9 @@ import es.soutullo.blitter.app.Message
 import es.soutullo.blitter.app.Platform
 import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.res.*
+import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -194,14 +211,14 @@ fun IconButton(icon: Icon, label: String, modifier: Modifier = Modifier, color: 
 
 @Composable
 fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) = Box(
-    modifier.fillMaxWidth().tap(enabled = enabled, action = action).background(if (enabled) colors.button else colors.buttonOff, Soft)
+    modifier.marksButtonTop().fillMaxWidth().tap(enabled = enabled, action = action).background(if (enabled) colors.button else colors.buttonOff, Soft)
         .heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 8.dp),
     Alignment.Center,
 ) { Say(text, size = 17f, color = if (enabled) Color.White else colors.buttonOffText, weight = FontWeight.SemiBold, align = TextAlign.Center) }
 
 @Composable
 fun BorderButton(text: String, modifier: Modifier = Modifier, action: () -> Unit) = Box(
-    modifier.fillMaxWidth().tap(action = action).border(1.5.dp, colors.pen, Soft).heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 8.dp), Alignment.Center,
+    modifier.marksButtonTop().fillMaxWidth().tap(action = action).border(1.5.dp, colors.pen, Soft).heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 8.dp), Alignment.Center,
 ) { Say(text, size = 17f, color = colors.pen, weight = FontWeight.SemiBold, align = TextAlign.Center) }
 
 /** Text that can be tapped. */
@@ -214,33 +231,80 @@ fun Link(text: String, modifier: Modifier = Modifier, size: Float = 15f, icon: I
         }
     }
 
-/** The bottom of a receipt page, with the undo message over it. */
-@Composable
-fun Footer(app: App, line: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth()) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).then(if (line) Modifier.dashedLine(colors.dash, top = true) else Modifier)
-            .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp), content = content,
-    )
-    UndoBar(app, Modifier.align(Alignment.TopCenter).above())
+/** Where the buttons of a [Footer] start. */
+private val ButtonTop = HorizontalAlignmentLine { a, b -> minOf(a, b) }
+
+private fun Modifier.marksButtonTop() = layout { measurable, constraints ->
+    val it = measurable.measure(constraints)
+    layout(it.width, it.height, mapOf(ButtonTop to 0)) { it.place(0, 0) }
 }
 
-/** Places it right over the top of its container. */
-private fun Modifier.above() = layout { measurable, constraints ->
-    val it = measurable.measure(constraints)
-    layout(it.width, 0) { it.place(0, -it.height - 8.dp.roundToPx()) }
+/** The bottom of a receipt page, with the undo message right over the buttons or, without them, over it all. */
+@Composable
+fun Footer(app: App, line: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Layout(
+    {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).then(if (line) Modifier.dashedLine(colors.dash, top = true) else Modifier)
+                .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp), content = content,
+        )
+        UndoBar(app)
+    }, Modifier.fillMaxWidth(),
+) { measurables, constraints ->
+    val footer = measurables[0].measure(constraints)
+    val bar = measurables.getOrNull(1)?.measure(constraints.copy(minHeight = 0))
+    layout(footer.width, footer.height) {
+        footer.place(0, 0)
+        val top = footer[ButtonTop].let { if (it == AlignmentLine.Unspecified) 0 else it }
+        bar?.place(0, top - bar.height - 8.dp.roundToPx())
+    }
 }
 
 private fun WindowInsets.onlyBottom() = only(WindowInsetsSides.Bottom)
 
+/** Long enough to read it and decide. */
+private const val UNDO_TIME = 6_000L
+
+/** It leaves after a while, or when it is dragged to a side or down. */
 @Composable
 fun UndoBar(app: App, modifier: Modifier = Modifier) {
-    val now = app.state.undo?.message
-    val message = whileOn(now != null, now)
-    Fading(now != null, modifier) {
+    val undo = app.state.undo
+    val message = whileOn(undo != null, undo?.message)
+    val dragged = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var held by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // More for whoever asked the phone for more time.
+    val time = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(UNDO_TIME, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_TIME
+    LaunchedEffect(undo) { if (undo != null) dragged.snapTo(Offset.Zero) }
+    LaunchedEffect(undo, held, time) { if (undo != null && !held && !app.still) { delay(time); app.forgetUndo(undo) } }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    @Composable
+    fun Modifier.leaving(side: Orientation): Modifier {
+        fun along(o: Offset) = if (side == Orientation.Horizontal) o.x else o.y
+        fun at(d: Float) = if (side == Orientation.Horizontal) Offset(d, 0f) else Offset(0f, maxOf(d, 0f))
+        val fast = with(LocalDensity.current) { 400.dp.toPx() }
+        return draggable(
+            rememberDraggableState { d -> scope.launch { dragged.snapTo(at(along(dragged.value) + d)) } }, side,
+            onDragStarted = { held = true },
+            onDragStopped = { speed ->
+                held = false
+                val now = along(dragged.value)
+                val room = (if (side == Orientation.Horizontal) size.width else size.height).toFloat()
+                // Far enough, or thrown that way.
+                val out = now != 0f && (abs(now) > room * 0.35f || abs(speed) > fast && speed * now > 0)
+                dragged.animateTo(if (out) at(if (now > 0) room * 1.2f else -room * 1.2f) else Offset.Zero, tween(160))
+                if (out && undo != null) app.forgetUndo(undo)
+            },
+        )
+    }
+    Fading(undo != null, modifier) {
         if (message != null) Row(
-            Modifier.padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.onSizeChanged { size = it }.graphicsLayer {
+                translationX = dragged.value.x; translationY = dragged.value.y
+                alpha = 1 - maxOf(abs(dragged.value.x) / size.width, dragged.value.y / size.height).coerceIn(0f, 1f)
+            }.leaving(Orientation.Horizontal).leaving(Orientation.Vertical)
+                .padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite; dismiss { undo?.let(app::forgetUndo); true } },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Say(textOf(message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
