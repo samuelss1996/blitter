@@ -3,6 +3,7 @@ package es.soutullo.blitter
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.OldDatabase
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.data.Store
@@ -39,7 +40,7 @@ class StoreTest {
         assertEquals("Cena", dinner.name)
         assertEquals(Step.DONE, dinner.step)
         assertEquals(listOf(1_250L, 1_075, 325, 750), dinner.lines.map { it.amount })
-        assertEquals(listOf("Ana" to true, "Brais" to false), dinner.people.map { it.name to it.isMe })
+        assertEquals(listOf("" to true, "Brais" to false), dinner.people.map { it.name to it.isMe })
         val split = Split(dinner)
         // (34.00 + 2.81) * 1.10, like in version 2.
         assertEquals(4_049, split.total)
@@ -59,8 +60,17 @@ class StoreTest {
 
     @Test
     fun oldRecents() {
-        assertEquals(Recents(listOf("Ana", "Brais"), listOf("Brais", "Ana")), OldDatabase(old(), euro, "", "ana").recents())
-        assertEquals(listOf("Carme", "Brais", "Ana"), OldDatabase(old(visible = false), euro, "", "ana").recents().all)
+        assertEquals(Recents(listOf(Known.ME, Known("Brais")), listOf(Known("Brais"), Known.ME)), OldDatabase(old(), euro, "", "ana").recents())
+        assertEquals(listOf(Known("Carme"), Known("Brais"), Known.ME), OldDatabase(old(visible = false), euro, "", "ana").recents().all)
+    }
+
+    /** The old app told apart capitals: "Yo" and "yo" could be two people. */
+    @Test
+    fun onlyOneIsTheUser() {
+        val db = old().apply { execSQL("INSERT INTO person (_id,name,last_date) VALUES (8,'ANA',40)"); execSQL("INSERT INTO bill_line_person VALUES (9,1,8)") }
+        val old = OldDatabase(db, euro, "", "Ana")
+        assertEquals(setOf("" to true, "ANA" to false, "Brais" to false), old.bills().first { it.id == 1L }.people.map { it.name to it.isMe }.toSet())
+        assertEquals(listOf(Known("ANA"), Known("Brais"), Known.ME), old.recents().all)
     }
 
     @Test
@@ -69,14 +79,23 @@ class StoreTest {
         val store = Store(db)
         assertFalse(store.imported)
         val bills = OldDatabase(old(), euro, "Tax", "ana").bills()
-        store.import(bills, Recents(all = listOf("Ana")))
+        store.import(bills, Recents(all = listOf(Known("Ana"))))
         assertTrue(store.imported)
         assertEquals(bills.sortedByDescending { it.date }, Store(db).bills())
         val changed = bills[0].copy(name = "Otra")
-        store.save(listOf(changed), listOf(2L, 3L), Recents(listOf("Eva"), listOf("Eva", "Ana")))
+        store.save(listOf(changed), listOf(2L, 3L), Recents(listOf(Known("Eva")), listOf(Known("Eva"), Known.ME)))
         assertEquals(setOf(1L, 4L), store.bills().map { it.id }.toSet())
         assertEquals("Otra", store.bills().first { it.id == 1L }.name)
-        assertEquals(listOf("Eva"), store.recents().last)
+        assertEquals(Recents(listOf(Known("Eva")), listOf(Known("Eva"), Known.ME)), Store(db).recents())
+    }
+
+    /** As the trial versions of 3.0.0 saved them. */
+    @Test
+    fun recentsWithOnlyNames() {
+        val db = db()
+        Store(db)
+        db.execSQL("""INSERT INTO value VALUES ('recents', '{"last":["Yo","Eva"],"all":["Yo","Eva","Ana"],"me":"Yo"}')""")
+        assertEquals(Recents(listOf(Known.ME, Known("Eva")), listOf(Known.ME, Known("Eva"), Known("Ana"))), Store(db).recents())
     }
 
     /** If the import failed the first time, what was made since then is not lost. */
@@ -85,10 +104,10 @@ class StoreTest {
         val store = Store(db())
         val old = OldDatabase(old(), euro, "Tax", "ana")
         val new = old.bills()[0].copy(id = 5_000, name = "Nueva", date = 5_000)
-        store.save(listOf(new), recents = Recents(listOf("Eva"), listOf("Eva")))
+        store.save(listOf(new), recents = Recents(listOf(Known("Eva")), listOf(Known("Eva"))))
         store.import(old.bills(), old.recents())
         assertEquals(5, store.bills().size)
-        assertEquals(Recents(listOf("Eva"), listOf("Eva", "Brais", "Ana")), store.recents())
+        assertEquals(Recents(listOf(Known("Eva")), listOf(Known("Eva"), Known("Brais"), Known.ME)), store.recents())
     }
 
     /** All or nothing. */
@@ -97,12 +116,12 @@ class StoreTest {
         val db = db()
         val store = Store(db)
         db.execSQL("CREATE TRIGGER fail BEFORE INSERT ON value WHEN NEW.name = 'imported' BEGIN SELECT RAISE(ABORT, 'no'); END")
-        assertFails { store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf("Ana"))) }
+        assertFails { store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf(Known("Ana")))) }
         assertFalse(store.imported)
         assertEquals(emptyList(), store.bills())
         assertEquals(Recents(), store.recents())
         db.execSQL("DROP TRIGGER fail")
-        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf("Ana")))
+        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf(Known("Ana"))))
         assertEquals(4, store.bills().size)
     }
 

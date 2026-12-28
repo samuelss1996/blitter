@@ -9,11 +9,13 @@ import es.soutullo.blitter.app.Screen
 import es.soutullo.blitter.app.Sight
 import es.soutullo.blitter.app.State
 import es.soutullo.blitter.app.Words
+import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.receipt.Scan
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
 import es.soutullo.blitter.model.Own
+import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.model.PersonKind
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.Step
@@ -27,7 +29,8 @@ import kotlin.test.assertTrue
 
 class AppTest {
     private val saved = mutableMapOf<Long, Bill>()
-    private var recents = Recents(listOf("Yo", "Brais"), listOf("Yo", "Brais", "Carme", "Elena"), me = "Yo")
+    private var recents = Recents(known("Yo", "Brais"), known("Yo", "Brais", "Carme", "Elena"))
+    private fun known(vararg names: String) = names.map { if (it == "Yo") Known.ME else Known(it) }
     private var noAds = true
     private var time = 1_000L
     private var erased = false
@@ -40,12 +43,12 @@ class AppTest {
         if (names != null) recents = names
     }, erased = { erased = true }, askForReview = { reviews++ }).apply {
         load(emptyList(), recents, state.settings)
-        speak(Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %"))
+        words = Words("Yo", "Persona %s", "Producto", "Descuento", "Servicio", "Impuestos", "Cuenta del %s", "Copia de %s", "%s %")
     }
 
     private val App.bill get() = assertNotNull(state.bill)
     private val App.line get() = { name: String -> bill.lines.first { it.product == name }.id }
-    private val App.people get() = bill.people.map { it.name }
+    private val App.people get() = bill.people.map { nameOf(it) }
 
     private val receipt = arrayOf("CASA PEPA", "2 Pulpo | 33,00", "Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
     private fun App.photo(vararg lines: String = receipt) = apply { newBill(); photoTaken(Photo("a.jpg", page(*lines))) }
@@ -68,7 +71,7 @@ class AppTest {
         removePerson(bill.people.single().id)
         listOf("Ana", "Brais", "Carme").forEach { typePerson(bill.nextId, it) }
         startPicking()
-        assertEquals(listOf("Ana", "Brais", "Carme"), state.recents.last)
+        assertEquals(known("Ana", "Brais", "Carme"), state.recents.last)
         toggle(line("Pulpo")); moreShares(line("Pulpo"), 1); pickDone()
         toggle(line("Pulpo")); pickDone()
         toggle(line("Vino")); pickDone()
@@ -374,18 +377,18 @@ class AppTest {
         assertEquals(listOf("Yo"), people)
         toggleLastTime()
         assertEquals(listOf("Yo", "Brais"), people)
-        togglePerson("Brais"); togglePerson("Elena"); addUnnamed()
+        togglePerson(Known("Brais")); togglePerson(Known("Elena")); addUnnamed()
         assertEquals(listOf("Yo", "Elena", "Persona 3"), people)
         typePerson(bill.nextId, "elena "); tidyPeople()
         assertEquals("elena 2", people.last())
-        completePerson(bill.nextId, "Carme")
+        completePerson(bill.nextId, Known("Carme"))
         assertEquals(5, people.size)
-        forget("Carme")
-        assertFalse("Carme" in state.recents.all)
+        forget(Known("Carme"))
+        assertFalse(Known("Carme") in state.recents.all)
         undo()
-        assertTrue("Carme" in state.recents.all)
+        assertTrue(Known("Carme") in state.recents.all)
         startPicking()
-        assertFalse("Persona 3" in state.recents.all)
+        assertFalse(Known("Persona 3") in state.recents.all)
     }
 
     @Test
@@ -704,7 +707,7 @@ class AppTest {
 
     @Test
     fun selectingMany() = with(app()) {
-        for (name in listOf("Uno", "Dos", "Tres", "Cuatro", "Cinco")) { photo("$name | 1,00", "Total | 1,00"); renameBill(name); reviewDone(); togglePerson("Ana"); finishLater() }
+        for (name in listOf("Uno", "Dos", "Tres", "Cuatro", "Cinco")) { photo("$name | 1,00", "Total | 1,00"); renameBill(name); reviewDone(); togglePerson(Known("Ana")); finishLater() }
         val ids = state.bills.map { it.id }
         fun chosen() = ids.indices.filter { ids[it] in state.selected.orEmpty() }
         select(ids[1])
@@ -733,7 +736,7 @@ class AppTest {
         assertEquals(1, saved.size)
         // Another one made at the same time is a different one.
         time = first.id
-        photo("Uno | 1,00", "Total | 1,00"); reviewDone(); togglePerson("Ana"); finishLater()
+        photo("Uno | 1,00", "Total | 1,00"); reviewDone(); togglePerson(Known("Ana")); finishLater()
         assertTrue(state.bills.single().id != first.id)
         settings(); trash()
         restore(first.id)
@@ -783,35 +786,34 @@ class AppTest {
         assertEquals(null, state.selected)
     }
 
-    /** "Yo" and "Persona 4" are what they are, also after changing the language of the phone. */
+    /** Who the user is does not depend on the language, and it is not saved in any. */
     @Test
     fun peopleInAnotherLanguage() = with(app()) {
-        photo(); reviewDone(); removePerson(bill.people.single().id); typePerson(bill.nextId, "yo"); addUnnamed()
-        val spanish = words
-        speak(words.copy(me = "Me", person = "Person %s"))
-        startPicking()
+        photo(); reviewDone(); removePerson(bill.people.single().id); typePerson(bill.nextId, "yo "); addUnnamed()
         assertEquals(listOf(PersonKind.ME, PersonKind.UNNAMED), bill.people.map { it.kind })
-        assertEquals(listOf("Me"), state.recents.last)
-        assertEquals(listOf("Me", "Brais", "Carme", "Elena"), recents.all)
-        assertEquals("Me", saved.getValue(bill.id).people[0].name)
-        back(); typePerson(bill.people[1].id, "Ana"); startPicking()
-        assertEquals(listOf("Me", "Ana"), state.recents.last)
-        while (state.screen != Screen.Home) back(); speak(spanish)
-        assertEquals(listOf("Yo", "Ana"), recents.last)
-        assertEquals("Yo", saved.values.single().people[0].name)
+        assertEquals("", bill.people[0].name)
+        words = words.copy(me = "Me", person = "Person %s")
+        assertEquals(listOf("Me", "Persona 2"), people)
+        startPicking()
+        assertEquals(listOf(Known.ME), state.recents.last)
+        assertEquals(known("Yo", "Brais", "Carme", "Elena"), recents.all)
+        back()
+        // Choosing it again removes it, and does not add someone else.
+        togglePerson(Known.ME)
+        assertEquals(listOf("Persona 2"), people)
+        togglePerson(Known.ME); typePerson(bill.people[0].id, "Ana"); startPicking()
+        assertEquals(known("Ana", "Yo"), state.recents.last)
+        val again = app().apply { load(saved.values.toList(), this@AppTest.recents, state.settings); words = words.copy(me = "Eu"); open(saved.keys.single()) }
+        assertEquals(listOf("Ana", "Eu"), again.people)
     }
 
-    /** The language changed while the app was closed. */
+    /** Until 3.0.0 was tried, the name was saved too. */
     @Test
-    fun openingInAnotherLanguage() {
-        app().apply { photo(); reviewDone() }
-        val bills = saved.values.toList()
-        for (me in listOf("Me", "Eu")) with(App({ time++ }, { euro }, { euro }, { "" }, { true }, { _, _, _ -> })) {
-            load(bills, recents, state.settings)
-            speak(Words(me, "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%"))
-            assertEquals(me, state.bills.single().people.single().name)
-            assertEquals(me, state.recents.all.first())
-        }
+    fun theUserWithASavedName() = with(app()) {
+        finished()
+        val old = bill.copy(people = listOf(Person(bill.people[0].id, "Eu", PersonKind.ME)) + bill.people.drop(1))
+        load(listOf(old), recents, state.settings); open(old.id)
+        assertEquals(listOf("Yo", "Brais", "Carme"), people)
     }
 
     @Test
@@ -883,7 +885,7 @@ class AppTest {
         undo()
         eraseAll()
         assertTrue(saved.isEmpty() && erased)
-        assertEquals(Recents(all = listOf("Yo"), me = "Yo"), recents)
+        assertEquals(Recents(all = listOf(Known.ME)), recents)
     }
 
     @Test
@@ -1058,8 +1060,8 @@ class AppTest {
                 }
             }
             Screen.Names -> when (r.nextInt(9)) {
-                0, 1 -> typePerson(any(bill.people.map { it.id } + bill.nextId)!!, text); 2 -> tidyPeople(); 3 -> toggleLastTime(); 4 -> togglePerson("Elena"); 5 -> addUnnamed()
-                6 -> any(bill.people.map { it.id })?.let { removePerson(it) }; 7 -> completePerson(bill.nextId, "Carme"); else -> startPicking()
+                0, 1 -> typePerson(any(bill.people.map { it.id } + bill.nextId)!!, text); 2 -> tidyPeople(); 3 -> toggleLastTime(); 4 -> togglePerson(any(listOf(0, 1)).let { if (it == 0) Known.ME else Known("Elena") }); 5 -> addUnnamed()
+                6 -> any(bill.people.map { it.id })?.let { removePerson(it) }; 7 -> completePerson(bill.nextId, Known("Carme")); else -> startPicking()
             }
             is Screen.Pick -> {
                 val line = any(bill.lines.map { it.id })

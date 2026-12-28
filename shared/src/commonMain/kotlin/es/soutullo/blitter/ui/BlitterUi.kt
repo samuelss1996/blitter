@@ -28,10 +28,10 @@ import org.jetbrains.compose.resources.stringResource
 /** The whole app. */
 @Composable
 fun BlitterUi(app: App, platform: Platform) {
-    app.speak(Words(
+    app.words = Words(
         stringResource(Res.string.word_me), stringResource(Res.string.word_person), stringResource(Res.string.word_product), stringResource(Res.string.word_discount),
         stringResource(Res.string.word_service), stringResource(Res.string.word_tax), stringResource(Res.string.word_bill_from), stringResource(Res.string.word_copy_of), stringResource(Res.string.word_percent),
-    ))
+    )
     CompositionLocalProvider(LocalHapticFeedback provides rememberFeel(app, platform), LocalWriting provides remember { Writing() }) { Screens(app, platform) }
 }
 
