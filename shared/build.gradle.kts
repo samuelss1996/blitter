@@ -43,7 +43,10 @@ kotlin {
             implementation(libs.sqlite.framework)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
-        getByName("androidHostTest").dependencies { implementation(libs.sqlite.bundled) }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.coroutines.test)
+            implementation(libs.sqlite.bundled)
+        }
     }
 }
 

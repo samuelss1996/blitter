@@ -181,6 +181,7 @@
     <string name="purchase_done">Done. No more ads!</string>
     <string name="support_done">Thank you for the support!</string>
     <string name="purchase_failed">The purchase could not be completed</string>
+    <string name="purchase_pending">The payment is pending. Once it goes through, you don't need to do anything else.</string>
     <string name="no_offers">Google Play is not answering. Try again later.</string>
 
     <!-- The bill -->

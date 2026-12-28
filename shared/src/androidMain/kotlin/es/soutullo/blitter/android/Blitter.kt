@@ -80,7 +80,6 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
             ready = true
             loaded.complete()
             withContext(disk) { platform.photos.deleteAllBut(bills.flatMapTo(mutableSetOf()) { it.photos }) }
-            platform.shop.refresh()
         }
     }
 
@@ -117,6 +116,11 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
     /** The activity keeps the styles of the first call and sets them again when the phone turns, so they have to look at [whiteBars]. */
     private fun ComponentActivity.drawBehindBars() =
         enableEdgeToEdge(SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { whiteBars }, SystemBarStyle.auto(LIGHT_BUTTONS, DARK_BUTTONS) { whiteBars })
+
+    /** Something may have been bought, paid or given back while the app was not in front. */
+    fun comeToFront() {
+        scope.launch { loaded.join(); platform.shop.refresh() }
+    }
 
     /** Another app shares the photo of a receipt. */
     fun receive(photo: Uri) {

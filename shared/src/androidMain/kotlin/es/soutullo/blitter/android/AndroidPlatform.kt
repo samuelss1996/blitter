@@ -70,7 +70,7 @@ class AndroidPlatform(private val context: Context, override val version: String
 
     override val photos = PhotoFiles(context)
     override val camera = AndroidCamera(photos, TextReader(), if (logReadings) ReadingLog(context) else null)
-    override val shop = PlayShop(context, preferences) { activity }
+    override val shop = playShop(context, preferences) { activity }
 
     // Money and dates
 
