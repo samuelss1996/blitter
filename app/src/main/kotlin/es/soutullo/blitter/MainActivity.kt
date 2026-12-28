@@ -22,6 +22,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        blitter.comeToFront()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)

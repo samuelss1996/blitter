@@ -163,6 +163,7 @@
     <string name="purchase_done">Feito. Sen anuncios!</string>
     <string name="support_done">Grazas polo apoio!</string>
     <string name="purchase_failed">Non se puido completar a compra</string>
+    <string name="purchase_pending">O pago está pendente. Cando se complete, non tes que facer nada máis.</string>
     <string name="no_offers">Google Play non responde. Proba máis tarde.</string>
     <string name="bill_title">A conta</string>
     <string name="subtotal">Subtotal</string>
