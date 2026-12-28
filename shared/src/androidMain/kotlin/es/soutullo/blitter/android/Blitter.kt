@@ -70,11 +70,10 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
         if (started) return
         started = true
         scope.launch {
-            val tax = getString(Res.string.word_tax)
             val me = getString(Res.string.word_me)
             val (bills, recents) = withContext(disk) {
                 store = Store(AndroidSQLiteDriver().open(context.getDatabasePath("blitter.db").apply { parentFile?.mkdirs() }.path))
-                if (!store.imported) importOld(tax, me)
+                if (!store.imported) importOld(me)
                 store.bills() to store.recents()
             }
             app.load(bills, recents, platform.loadSettings(), openBill)
@@ -86,12 +85,12 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
     }
 
     /** The old file stays as it was, in case something goes wrong, until everything is erased. */
-    private fun importOld(tax: String, me: String) {
+    private fun importOld(me: String) {
         val file = context.getDatabasePath(OLD_BILLS)
         var old: SQLiteConnection? = null
         try {
             if (file.exists()) old = AndroidSQLiteDriver().open(file.path)
-            val data = old?.let { OldDatabase(it, platform.localMoney, tax, me) }
+            val data = old?.let { OldDatabase(it, platform.localMoney, me) }
             val recents = data?.recents() ?: Recents()
             store.import(data?.bills().orEmpty(), if (Known.ME in recents.all) recents else recents.copy(all = listOf(Known.ME) + recents.all))
         } catch (e: Exception) {

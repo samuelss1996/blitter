@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** Reads `Bills.db`, the database of versions 1 and 2. It never writes to it. [me] is how the app calls the user. */
-class OldDatabase(private val db: SQLiteConnection, private val money: Money, private val taxName: String, private val me: String) {
+class OldDatabase(private val db: SQLiteConnection, private val money: Money, private val me: String) {
     private class OldLine(val id: Long, val bill: Long, val name: String, val price: Double)
 
     fun bills(): List<Bill> {
@@ -34,15 +34,15 @@ class OldDatabase(private val db: SQLiteConnection, private val money: Money, pr
             val done = b.getLong(6) == COMPLETED
             val all = lines.map { l ->
                 val who = peopleOfLine[l.id].orEmpty().mapNotNull { number[it] }
-                Line(next++, l.name, minor(l.price), who.associateWith { 1 }, nameByHand = byHand, amountByHand = byHand)
+                Line(next++, l.name.ifBlank { null }, minor(l.price), who.associateWith { 1 }, nameByHand = byHand, amountByHand = byHand)
             }
             val (products, negative) = all.partition { it.amount >= 0 }
             val tax = minor(b.getDouble(2))
             val charges = negative.map { Charge(it.id, it.name, it.amount, kind = ChargeKind.DISCOUNT) } +
-                if (tax != 0L) listOf(Charge(next++, taxName, tax, kind = ChargeKind.TAX)) else emptyList()
+                if (tax != 0L) listOf(Charge(next++, amount = tax, kind = ChargeKind.TAX)) else emptyList()
             val tip = b.getDouble(3).coerceAtLeast(0.0)
             Bill(
-                id = id, name = b.getText(1), date = b.getLong(4), currency = money.code, source = if (byHand) Source.HAND else Source.PHOTO,
+                id = id, name = b.getText(1).ifBlank { null }, date = b.getLong(4), currency = money.code, source = if (byHand) Source.HAND else Source.PHOTO,
                 lines = products, charges = charges,
                 people = ids.map { person -> people.getValue(person).let { if (isMe(it)) Person(number.getValue(person), kind = PersonKind.ME) else Person(number.getValue(person), it) } },
                 // Versions 1 and 2 also counted the tax. A finished bill keeps the tip it had.

@@ -104,7 +104,7 @@ fun HomeScreen(app: App, platform: Platform) {
                 contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 12.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) { itemsIndexed(found, key = { _, b -> b.id }) { i, b ->
-                BillTicket(platform, b, i, Modifier.animateItem(), chosen = s.selected?.contains(b.id), onHold = { held.hold(b.id) }) { if (s.selected != null) app.select(b.id) else app.open(b.id) }
+                BillTicket(app, platform, b, i, Modifier.animateItem(), chosen = s.selected?.contains(b.id), onHold = { held.hold(b.id) }) { if (s.selected != null) app.select(b.id) else app.open(b.id) }
             } }
             if (found.isEmpty()) Box(Modifier.fillMaxSize().afterTickets(app)) {
                 if (empty) Box(Modifier.fillMaxSize().padding(bottom = 80.dp), Alignment.Center) { NoTickets() }
@@ -232,10 +232,10 @@ private val tilts = floatArrayOf(-1.2f, 0.9f, 0.7f, -0.8f, 1.1f, -0.6f)
 
 /** [note] takes the place of what is missing. [chosen]: null when not selecting. */
 @Composable
-fun BillTicket(platform: Platform, bill: Bill, place: Int, modifier: Modifier, note: String? = null, chosen: Boolean? = null, onHold: (() -> Unit)? = null, action: () -> Unit) {
+fun BillTicket(app: App, platform: Platform, bill: Bill, place: Int, modifier: Modifier, note: String? = null, chosen: Boolean? = null, onHold: (() -> Unit)? = null, action: () -> Unit) {
     val money = remember(bill.currency) { platform.money(bill.currency) }
     val split = remember(bill) { Split(bill) }
-    val missing = note ?: missing(bill, split, money::text)
+    val missing = note ?: app.missing(bill, split, money::text)
     val day = if (platform.isToday(bill.date)) stringResource(Res.string.today, platform.time(bill.date)) else platform.dayAndMonth(bill.date)
     val status = missing ?: pluralStringResource(Res.plurals.people, bill.people.size, bill.people.size)
     val total = money.text(if (bill.step == Step.DONE) split.whole.total else bill.total)
@@ -245,14 +245,14 @@ fun BillTicket(platform: Platform, bill: Bill, place: Int, modifier: Modifier, n
             .tap(role = if (chosen != null) Role.Checkbox else Role.Button, longLabel = stringResource(Res.string.choose).takeIf { onHold != null }, onLong = onHold, action = action)
             // Said whole, even if «New bill» covers part of it.
             .clearAndSetSemantics {
-                contentDescription = "$day, ${bill.name}, $status, $total"
+                contentDescription = "$day, ${app.nameOf(bill)}, $status, $total"
                 if (chosen != null) toggleableState = ToggleableState(chosen)
             }
             .heightIn(min = 158.dp).padding(start = 9.dp, end = 9.dp, top = 16.dp, bottom = 20.dp),
         Arrangement.SpaceBetween, Alignment.CenterHorizontally,
     ) {
         Printed(day, size = 12f, color = colors.faded, lines = 1)
-        Box(Modifier.padding(top = 6.dp, bottom = 4.dp).heightIn(min = 38.dp), Alignment.Center) { Printed(bill.name, size = 15f, align = TextAlign.Center, lines = 2, color = colors.ink) }
+        Box(Modifier.padding(top = 6.dp, bottom = 4.dp).heightIn(min = 38.dp), Alignment.Center) { Printed(app.nameOf(bill), size = 15f, align = TextAlign.Center, lines = 2, color = colors.ink) }
         if (missing != null) Written(missing, size = 19f, align = TextAlign.Center)
         else Printed(status, size = 12f, color = colors.faded, lines = 1)
         Printed(
@@ -263,7 +263,7 @@ fun BillTicket(platform: Platform, bill: Bill, place: Int, modifier: Modifier, n
 
 /** What an unfinished bill needs, or null if it is finished. */
 @Composable
-private fun missing(bill: Bill, split: Split, text: (Long) -> String): String? {
+private fun App.missing(bill: Bill, split: Split, text: (Long) -> String): String? {
     when (bill.step) {
         Step.REVIEW -> return stringResource(Res.string.missing_check)
         Step.NAMES -> return stringResource(Res.string.missing_names)
@@ -277,7 +277,7 @@ private fun missing(bill: Bill, split: Split, text: (Long) -> String): String? {
     return when {
         first.isMe && more == 0 -> stringResource(Res.string.missing_you)
         first.isMe -> stringResource(Res.string.missing_you_more, more)
-        else -> stringResource(Res.string.missing_one, if (more == 0) first.name else stringResource(Res.string.join_more, first.name, more))
+        else -> stringResource(Res.string.missing_one, if (more == 0) nameOf(first) else stringResource(Res.string.join_more, nameOf(first), more))
     }
 }
 

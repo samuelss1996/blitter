@@ -49,7 +49,8 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
     val bill = app.state.bill ?: return {}
     val total = stringResource(Res.string.total)
     val nameOf = app.rowNames(bill)
-    val title = stringResource(Res.string.share_name, bill.name, "%s")
+    val billName = app.nameOf(bill)
+    val title = stringResource(Res.string.share_name, billName, "%s")
     val scope = rememberCoroutineScope()
     var drawing by remember { mutableStateOf(false) }
     return { person ->
@@ -58,7 +59,7 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
         // In a huge bill, only what each one pays. The products of someone can still be shared apart.
         val detailed = person != null || own.values.sumOf { it.size } <= MAX_ROWS
         val rows = buildList {
-            add(Row.Center(bill.name, 18f, true, Light.ink)); add(Row.Center("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", 12f, false, Light.faded))
+            add(Row.Center(billName, 18f, true, Light.ink)); add(Row.Center("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", 12f, false, Light.faded))
             add(Row.Dashes)
             for ((p, products) in own) {
                 add(Row.Person(app.nameOf(p), app.money.text(split.pays[p.id] ?: 0)))
@@ -71,7 +72,7 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
         if (!drawing) {
             drawing = true
             scope.launch {
-                try { platform.share(withContext(Dispatchers.Default) { draw(rows, measurer, letters) }, if (name == null) bill.name else title.replace("%s", name)) }
+                try { platform.share(withContext(Dispatchers.Default) { draw(rows, measurer, letters) }, if (name == null) billName else title.replace("%s", name)) }
                 finally { drawing = false }
             }
         }

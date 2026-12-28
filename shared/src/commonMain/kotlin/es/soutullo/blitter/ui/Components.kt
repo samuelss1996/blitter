@@ -297,7 +297,7 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
                 .semantics { liveRegion = LiveRegionMode.Polite; dismiss { now?.let(app::forgetUndo); true } },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Say(textOf(undo.message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
+            Say(app.textOf(undo.message), Modifier.weight(1f).padding(vertical = 8.dp), 15f, Color.White)
             Box(Modifier.tap { app.undo() }.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
                 Say(stringResource(Res.string.undo), size = 15f, color = if (colors.dark) colors.pen else Color(0xFFAFC4FF), weight = FontWeight.Bold)
             }
@@ -306,30 +306,30 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun textOf(m: Message): String = when (m) {
+private fun App.textOf(m: Message): String = when (m) {
     is Message.LineGone -> stringResource(Res.string.line_gone, m.name)
     is Message.PersonGone -> outOfTheBill(m.person)
-    is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, m.from.name)
+    is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, nameOf(m.from))
     Message.CopyRemoved -> stringResource(Res.string.copy_removed)
     Message.AllMarked -> stringResource(Res.string.all_marked)
     Message.AllUnmarked -> stringResource(Res.string.all_unmarked)
     Message.Duplicated -> stringResource(Res.string.duplicated)
     is Message.BillsGone -> pluralStringResource(Res.plurals.bills_gone, m.count, m.count)
     is Message.Restored -> pluralStringResource(Res.plurals.restored, m.count, m.count)
-    is Message.RecentGone -> stringResource(Res.string.recent_gone, m.who.name ?: stringResource(Res.string.word_me))
+    is Message.RecentGone -> stringResource(Res.string.recent_gone, nameOf(m.who))
     Message.Rounded -> stringResource(Res.string.rounded)
 }
 
 /** "you" for oneself, or the name. */
 @Composable
-fun called(person: Person) = if (person.isMe) stringResource(Res.string.you) else person.name
+fun App.called(person: Person) = if (person.isMe) stringResource(Res.string.you) else nameOf(person)
 
 @Composable
-fun outOfTheBill(person: Person) = if (person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, person.name)
+fun App.outOfTheBill(person: Person) = if (person.isMe) stringResource(Res.string.you_gone) else stringResource(Res.string.person_gone, nameOf(person))
 
 /** The name of all that someone who is not in the bill any more took. */
 @Composable
-fun leftBy(person: Person) = if (person.isMe) stringResource(Res.string.left_by_me) else stringResource(Res.string.left_by, person.name)
+fun App.leftBy(person: Person) = if (person.isMe) stringResource(Res.string.left_by_me) else stringResource(Res.string.left_by, nameOf(person))
 
 /** "Ana, Brais and 2 more". */
 @Composable

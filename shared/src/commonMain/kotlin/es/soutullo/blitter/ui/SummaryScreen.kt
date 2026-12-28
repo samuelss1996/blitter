@@ -183,21 +183,22 @@ private fun BillName(app: App, bill: Bill) {
     var on by remember { mutableStateOf(false) }
     val letters = LocalLetters.current
     val measurer = rememberTextMeasurer()
+    val name = app.nameOf(bill)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The cursor needs a bit of room too.
         val room = constraints.maxWidth - with(LocalDensity.current) { 6.dp.roundToPx() }
         val color = if (on) colors.pen else colors.ink
         val style = { size: Float -> letters.printed(size, color, bold = true).copy(textAlign = TextAlign.Center) }
         val full = style(TITLE)
-        val size = remember(bill.name, full, measurer, room) {
+        val size = remember(name, full, measurer, room) {
             // Big letters do not grow in proportion: with half the size they take more than half the width.
             generateSequence(TITLE) { size ->
-                val wide = measurer.measure(bill.name, style(size), softWrap = false, maxLines = 1).size.width
+                val wide = measurer.measure(name, style(size), softWrap = false, maxLines = 1).size.width
                 if (wide <= room || size <= TITLE_MIN) null else (size * room / wide).coerceAtLeast(TITLE_MIN)
             }.take(4).last()
         }
         Field(
-            bill.name, app::renameBill, style(size), stringResource(Res.string.bill_name),
+            name, app::renameBill, style(size), stringResource(Res.string.bill_name),
             Modifier.fillMaxWidth().height(tall(38.dp, 34f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier).semantics { heading() },
             action = ImeAction.Done, onAction = { focus.clearFocus() }, wanted = app.state.focus == Focus.BillName, onWanted = app::focused,
             onFocus = { on = it; if (!it) app.tidyReview() },
@@ -252,7 +253,7 @@ private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> 
                 Link(stringResource(Res.string.correct), Modifier.padding(end = 10.dp)) { app.correct(id) }
                 Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
                 if (app.state.bill?.people.orEmpty().size > 1) {
-                    val whole = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name)
+                    val whole = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, app.nameOf(person))
                     // Far from the others, so it is not touched by mistake.
                     Spacer(Modifier.weight(1f))
                     Link(stringResource(Res.string.remove_name), Modifier.semantics { contentDescription = whole }) { app.removeFromBill(id) }
@@ -265,7 +266,7 @@ private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> 
 /** What to do with what someone took. It only talks about money: there may be many products, shared with different people. */
 @Composable
 private fun BoxScope.RemoveSheet(app: App, person: Person) = Sheet(
-    if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, person.name), { app.show(null) }, ticket = false,
+    if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, app.nameOf(person)), { app.show(null) }, ticket = false,
 ) {
     val left = remember(app.state.bill, person.id) { app.leftBy(person.id) }
     val me = person.isMe
@@ -301,7 +302,7 @@ fun App.rowNames(bill: Bill): (Own) -> String {
     val left = bill.gone.associate { it.person.id to leftBy(it.person) }
     return remember(this, tip, left) { { row ->
         when (row) {
-            is Own.Product -> row.line.product
+            is Own.Product -> productOf(row.line)
             is Own.Extra -> label(row.charge)
             is Own.TipPart -> tip
             is Own.Left -> left.getValue(row.person.id)

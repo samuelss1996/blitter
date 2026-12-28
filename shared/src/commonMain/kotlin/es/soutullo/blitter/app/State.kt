@@ -124,7 +124,7 @@ data class State(
     val undo: Undo? = null,
 )
 
-/** Texts in the language of the phone. All but [me] end up inside the bills. Placeholders are `%s`. */
+/** Texts in the language of the phone. They are not saved, only [copyOf] is. Placeholders are `%s`. */
 data class Words(
     val me: String, val person: String, val product: String, val discount: String, val service: String, val tax: String,
     val billFrom: String, val copyOf: String, val percent: String,
