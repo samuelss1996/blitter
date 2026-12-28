@@ -59,7 +59,7 @@ fun TrashScreen(app: App, platform: Platform) {
             OnTop(app) { seen, overlay ->
                 when (overlay) {
                     is Overlay.Deleted -> seen.state.trash.firstOrNull { it.id == overlay.bill }?.let { b ->
-                        Sheet(b.name, { seen.show(null) }, ticket = false) {
+                        Sheet(seen.nameOf(b), { seen.show(null) }, ticket = false) {
                             Say(pluralStringResource(Res.plurals.gone_in, seen.daysLeft(b), seen.daysLeft(b)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
                             MainButton(stringResource(Res.string.restore)) { seen.restore(b.id) }
                             Link(stringResource(Res.string.delete_for_ever), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { seen.deleteForEver(b.id) }
@@ -92,7 +92,7 @@ fun TrashScreen(app: App, platform: Platform) {
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(trash, key = { _, b -> b.id }) { i, b ->
-                    BillTicket(platform, b, i, Modifier.animateItem(), note = daysLeft(app, b), chosen = selected?.contains(b.id), onHold = { held.hold(b.id) }) {
+                    BillTicket(app, platform, b, i, Modifier.animateItem(), note = daysLeft(app, b), chosen = selected?.contains(b.id), onHold = { held.hold(b.id) }) {
                         if (selected != null) app.select(b.id) else app.show(Overlay.Deleted(b.id))
                     }
                 }

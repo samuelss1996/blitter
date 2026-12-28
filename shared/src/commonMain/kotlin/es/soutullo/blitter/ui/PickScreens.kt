@@ -59,7 +59,7 @@ fun PickScreen(app: App) {
     val pending = remember(bill) { !Split(bill).isComplete }
     // Each person starts at the top of the list.
     key(person.id) {
-        val title = if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, person.name)
+        val title = if (me) stringResource(Res.string.took_title_you) else stringResource(Res.string.took_title, app.nameOf(person))
         // Most things are shared equally, so the buttons for the rest are only seen when asked for.
         var counting by rememberSaveable { mutableStateOf(false) }
         Page(
@@ -79,7 +79,7 @@ fun PickScreen(app: App) {
                     MainButton(
                         when {
                             screen.amending -> stringResource(Res.string.done)
-                            next != null -> if (next.isMe) stringResource(Res.string.next_you) else stringResource(Res.string.next_person, next.name)
+                            next != null -> if (next.isMe) stringResource(Res.string.next_you) else stringResource(Res.string.next_person, app.nameOf(next))
                             pending -> stringResource(Res.string.see_rest)
                             else -> stringResource(Res.string.see_bill)
                         },
@@ -123,7 +123,7 @@ private fun QuickLine(app: App, bill: Bill, person: Int) = Row(
     ) { CheckBox(all); Say(stringResource(Res.string.everything), weight = FontWeight.SemiBold) }
     val examples = app.examples
     if (examples.isNotEmpty()) Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
-        Link(stringResource(Res.string.same_as, called(examples[0])), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copy(examples[0]) }
+        Link(stringResource(Res.string.same_as, app.called(examples[0])), Modifier.weight(1f, fill = false).padding(bottom = 1.dp), 15.5f, align = Alignment.CenterEnd) { app.copy(examples[0]) }
         if (examples.size > 1) IconButton(Icon.DOWN, stringResource(Res.string.same_as_who), Modifier.width(38.dp), colors.pen, 22.dp) { app.show(Overlay.SameAs) }
     }
 }
@@ -139,7 +139,7 @@ private fun BoxScope.SameAsSheet(app: App, bill: Bill) = Sheet(stringResource(Re
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Written(app.nameOf(p), Modifier.weight(0.4f), 27f, lines = 1)
-                Say(joined(bill.lines.filter { p.id in it.shares }.map { it.name }), Modifier.weight(0.6f), 14f, colors.faded, lines = 2)
+                Say(joined(bill.lines.filter { p.id in it.shares }.map(app::nameOf)), Modifier.weight(0.6f), 14f, colors.faded, lines = 2)
             }
         }
     }
@@ -151,14 +151,14 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int, counting: Bo
     val shares = bill.sharesOf(line)
     val mine = shares[person] ?: 0
     val on = mine > 0
-    val help = whoElse(bill, line, person, mine, counting)
+    val help = app.whoElse(bill, line, person, mine, counting)
     val big = bigLetters()
     Column(Modifier.fillMaxWidth().tap(role = Role.Checkbox) { app.toggle(line.id) }.semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 8.dp, vertical = if (big) 7.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(on)
             Column(Modifier.padding(start = 9.dp).weight(1f)) {
                 // In one line, or it would break in two when the shares appear.
-                Printed(line.name, bold = on, lines = if (big) 2 else 1)
+                Printed(app.nameOf(line), bold = on, lines = if (big) 2 else 1)
                 if (big) Printed(app.money.text(line.amount), color = colors.faded, lines = 1)
             }
             Beside(on && counting) { Shares(app, line, whileOn(on, mine)) }
@@ -175,9 +175,9 @@ private fun PickLine(app: App, bill: Bill, line: Line, person: Int, counting: Bo
 @Composable
 private fun Shares(app: App, line: Line, mine: Int) = Row(verticalAlignment = Alignment.CenterVertically) {
     val shares = pluralStringResource(Res.plurals.shares, mine, mine)
-    Step(Icon.MINUS, stringResource(Res.string.fewer, line.name), shares, mine > 1) { app.moreShares(line.id, -1) }
+    Step(Icon.MINUS, stringResource(Res.string.fewer, app.nameOf(line)), shares, mine > 1) { app.moreShares(line.id, -1) }
     Written("$mine", Modifier.widthIn(min = 20.dp).clearAndSetSemantics { }, 27f, align = TextAlign.Center)
-    Step(Icon.PLUS, stringResource(Res.string.more, line.name), shares) { app.moreShares(line.id, 1) }
+    Step(Icon.PLUS, stringResource(Res.string.more, app.nameOf(line)), shares) { app.moreShares(line.id, 1) }
 }
 
 /** When it is not [useful] it can still be tapped, or the tap would unmark the product. */
@@ -191,7 +191,7 @@ private fun Step(icon: Icon, label: String, shares: String, useful: Boolean = tr
 
 /** How much this [person] took, if it is not one share or is already seen by [counting], and who else did. */
 @Composable
-private fun whoElse(bill: Bill, line: Line, person: Int, mine: Int, counting: Boolean): String {
+private fun App.whoElse(bill: Bill, line: Line, person: Int, mine: Int, counting: Boolean): String {
     if (line.everyone) return stringResource(Res.string.among_all)
     val shares = bill.sharesOf(line)
     val others = bill.sharers.filter { it.id != person && it.id in shares }
@@ -221,7 +221,7 @@ fun RestScreen(app: App) {
         title,
         header = {
             val leaving = (app.state.screen as? Screen.Rest)?.leaving?.person
-            TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else outOfTheBill(leaving))
+            TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else app.outOfTheBill(leaving))
             Title(title, Modifier.padding(bottom = 0.dp))
             Say(stringResource(if (pending.isEmpty() && gone.isNotEmpty()) Res.string.rest_help_gone else Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
         },
@@ -234,10 +234,10 @@ fun RestScreen(app: App) {
                 val now = seen.state.bill
                 when (overlay) {
                     is Overlay.WhoTook -> now?.line(overlay.line)?.let { line ->
-                        WhoSheet(seen, now, stringResource(Res.string.whose, line.product), stringResource(Res.string.among_all), line.rest.orEmpty()) { seen.giveTo(line.id, it) }
+                        WhoSheet(seen, now, stringResource(Res.string.whose, app.productOf(line)), stringResource(Res.string.among_all), line.rest.orEmpty()) { seen.giveTo(line.id, it) }
                     }
                     is Overlay.WhoPays -> now?.gone?.firstOrNull { it.person.id == overlay.person }?.let { (person, payers) ->
-                        val question = if (person.isMe) stringResource(Res.string.who_pays_you) else stringResource(Res.string.who_pays, person.name)
+                        val question = if (person.isMe) stringResource(Res.string.who_pays_you) else stringResource(Res.string.who_pays, app.nameOf(person))
                         WhoSheet(seen, now, question, stringResource(Res.string.among_others), payers) { seen.paysFor(person.id, it) }
                     }
                     else -> {}
@@ -249,10 +249,10 @@ fun RestScreen(app: App) {
             items(gone, key = { it.person.id }) { g ->
                 val products = bill.lines.count { g.person.id in bill.sharesOf(it) }
                 val what = stringResource(Res.string.products_and_amount, pluralStringResource(Res.plurals.products, products, products), app.money.text(split.owes(g)))
-                LeftRow(app, leftBy(g.person), what, bill, g.payers, stringResource(Res.string.among_others)) { app.show(Overlay.WhoPays(g.person.id)) }
+                LeftRow(app, app.leftBy(g.person), what, bill, g.payers, stringResource(Res.string.among_others)) { app.show(Overlay.WhoPays(g.person.id)) }
             }
             items(pending, key = { it.id }) { line ->
-                LeftRow(app, line.name, app.money.text(line.amount), bill, line.rest.orEmpty(), stringResource(Res.string.among_all)) { app.show(Overlay.WhoTook(line.id)) }
+                LeftRow(app, app.nameOf(line), app.money.text(line.amount), bill, line.rest.orEmpty(), stringResource(Res.string.among_all)) { app.show(Overlay.WhoTook(line.id)) }
             }
         }
     }

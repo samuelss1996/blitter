@@ -125,7 +125,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                 val letters = LocalLetters.current
                 val named = current == NAME
                 Field(
-                    bill.name, app::renameBill, letters.plain(14.5f, if (named) colors.pen else colors.faded, FontWeight.Medium).copy(textAlign = TextAlign.Center),
+                    app.nameOf(bill), app::renameBill, letters.plain(14.5f, if (named) colors.pen else colors.faded, FontWeight.Medium).copy(textAlign = TextAlign.Center),
                     stringResource(Res.string.bill_name), Modifier.align(Alignment.BottomCenter).padding(top = if (under) 54.dp else 0.dp).padding(horizontal = if (under) 20.dp else if (bill.photos.isEmpty()) 64.dp else 108.dp).fillMaxWidth().height(tall(46.dp, 19f))
                         .then(if (named) Modifier.solidLine(colors.pen) else Modifier),
                     action = ImeAction.Done, onAction = { focus.clearFocus() }, onFocus = onFocus(NAME),
@@ -154,12 +154,12 @@ fun ReviewScreen(app: App, platform: Platform) {
                 if (i > made && line != null) Spacer(Modifier.height(tall(44.dp, 28f)))
                 else Printing(i, screen.fresh && !still) {
                     EntryRow(
-                        app, id, line?.name.orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
+                        app, id, line?.let(app::nameOf).orEmpty(), if (line == null || line.amount == 0L && line.amountByHand) "" else money.text(line.amount),
                         editing = { line?.amount?.takeIf { it != 0L }?.let(money::plain).orEmpty() },
                         amountDoubt = line?.amountDoubt == true && !bill.balanced,
                         ghost = line == null, alone = bill.lines.isEmpty(), current = current == id, wanted = s.focus, zero = zero, onFocus = remember(id) { onFocus(id) },
                         onName = { app.nameLine(id, it) }, onAmount = { app.amountLine(id, it) },
-                        nextOnName = { if (line?.name.isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
+                        nextOnName = { if (line?.let(app::nameOf).isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
                         nextOnAmount = { app.focusOn(Focus.Name(next)) },
                         onDelete = { focus.clearFocus(); app.deleteLine(id) },
                         change = notProduct.takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) },
@@ -169,7 +169,7 @@ fun ReviewScreen(app: App, platform: Platform) {
             Folding(bill.charges.isNotEmpty(), below = true) { Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(2.dp).dashedLine(colors.dash)) }
             Rows(bill.charges, { it.id }) { charge ->
                 EntryRow(
-                    app, charge.id, if (current == charge.id) charge.name else app.label(charge), if (charge.amount == 0L) "" else money.text(charge.amount),
+                    app, charge.id, if (current == charge.id) app.nameOf(charge) else app.label(charge), if (charge.amount == 0L) "" else money.text(charge.amount),
                     editing = {
                         if (charge.percent != null) charge.percent.takeIf { it > 0 }?.let { percentText(it, money.decimal) }.orEmpty()
                         else charge.amount.takeIf { it != 0L }?.let { money.plain(kotlin.math.abs(it)) }.orEmpty()

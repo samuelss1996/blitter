@@ -35,12 +35,12 @@ class StoreTest {
 
     @Test
     fun oldBills() {
-        val bills = OldDatabase(old(), euro, "Impuestos", "ana").bills().associateBy { it.id }
+        val bills = OldDatabase(old(), euro, "ana").bills().associateBy { it.id }
         val dinner = bills.getValue(1)
         assertEquals("Cena", dinner.name)
         assertEquals(Step.DONE, dinner.step)
         assertEquals(listOf(1_250L, 1_075, 325, 750), dinner.lines.map { it.amount })
-        assertEquals(listOf("" to true, "Brais" to false), dinner.people.map { it.name to it.isMe })
+        assertEquals(listOf(null to true, "Brais" to false), dinner.people.map { it.name to it.isMe })
         val split = Split(dinner)
         // (34.00 + 2.81) * 1.10, like in version 2.
         assertEquals(4_049, split.total)
@@ -60,16 +60,16 @@ class StoreTest {
 
     @Test
     fun oldRecents() {
-        assertEquals(Recents(listOf(Known.ME, Known("Brais")), listOf(Known("Brais"), Known.ME)), OldDatabase(old(), euro, "", "ana").recents())
-        assertEquals(listOf(Known("Carme"), Known("Brais"), Known.ME), OldDatabase(old(visible = false), euro, "", "ana").recents().all)
+        assertEquals(Recents(listOf(Known.ME, Known("Brais")), listOf(Known("Brais"), Known.ME)), OldDatabase(old(), euro, "ana").recents())
+        assertEquals(listOf(Known("Carme"), Known("Brais"), Known.ME), OldDatabase(old(visible = false), euro, "ana").recents().all)
     }
 
     /** The old app told apart capitals: "Yo" and "yo" could be two people. */
     @Test
     fun onlyOneIsTheUser() {
         val db = old().apply { execSQL("INSERT INTO person (_id,name,last_date) VALUES (8,'ANA',40)"); execSQL("INSERT INTO bill_line_person VALUES (9,1,8)") }
-        val old = OldDatabase(db, euro, "", "Ana")
-        assertEquals(setOf("" to true, "ANA" to false, "Brais" to false), old.bills().first { it.id == 1L }.people.map { it.name to it.isMe }.toSet())
+        val old = OldDatabase(db, euro, "Ana")
+        assertEquals(setOf(null to true, "ANA" to false, "Brais" to false), old.bills().first { it.id == 1L }.people.map { it.name to it.isMe }.toSet())
         assertEquals(listOf(Known("ANA"), Known("Brais"), Known.ME), old.recents().all)
     }
 
@@ -78,7 +78,7 @@ class StoreTest {
         val db = db()
         val store = Store(db)
         assertFalse(store.imported)
-        val bills = OldDatabase(old(), euro, "Tax", "ana").bills()
+        val bills = OldDatabase(old(), euro, "ana").bills()
         store.import(bills, Recents(all = listOf(Known("Ana"))))
         assertTrue(store.imported)
         assertEquals(bills.sortedByDescending { it.date }, Store(db).bills())
@@ -102,7 +102,7 @@ class StoreTest {
     @Test
     fun aLateImportKeepsWhatIsNew() {
         val store = Store(db())
-        val old = OldDatabase(old(), euro, "Tax", "ana")
+        val old = OldDatabase(old(), euro, "ana")
         val new = old.bills()[0].copy(id = 5_000, name = "Nueva", date = 5_000)
         store.save(listOf(new), recents = Recents(listOf(Known("Eva")), listOf(Known("Eva"))))
         store.import(old.bills(), old.recents())
@@ -116,12 +116,12 @@ class StoreTest {
         val db = db()
         val store = Store(db)
         db.execSQL("CREATE TRIGGER fail BEFORE INSERT ON value WHEN NEW.name = 'imported' BEGIN SELECT RAISE(ABORT, 'no'); END")
-        assertFails { store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf(Known("Ana")))) }
+        assertFails { store.import(OldDatabase(old(), euro, "ana").bills(), Recents(all = listOf(Known("Ana")))) }
         assertFalse(store.imported)
         assertEquals(emptyList(), store.bills())
         assertEquals(Recents(), store.recents())
         db.execSQL("DROP TRIGGER fail")
-        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents(all = listOf(Known("Ana"))))
+        store.import(OldDatabase(old(), euro, "ana").bills(), Recents(all = listOf(Known("Ana"))))
         assertEquals(4, store.bills().size)
     }
 
@@ -129,7 +129,7 @@ class StoreTest {
     fun oneDamagedBillDoesNotHideTheOthers() {
         val db = db()
         val store = Store(db)
-        store.import(OldDatabase(old(), euro, "Tax", "ana").bills(), Recents())
+        store.import(OldDatabase(old(), euro, "ana").bills(), Recents())
         db.execSQL("UPDATE bill SET content = '{' WHERE id = 1")
         assertEquals(3, store.bills().size)
     }

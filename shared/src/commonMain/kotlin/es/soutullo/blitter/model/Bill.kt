@@ -15,9 +15,12 @@ data class Area(val photo: Int, val left: Float, val top: Float, val right: Floa
 
 enum class PersonKind { NAMED, ME, UNNAMED }
 
-/** The user has no name here: what the app calls them is in the language of the phone. */
+// The names here are only the ones that someone wrote or that were on the receipt. The ones that the app gives are null: they are in
+// the language of the phone, so they are not saved. `App.nameOf` says how to call each thing.
+
+/** The user, and "Person 4", have no name. [number] is that 4. */
 @Serializable
-data class Person(val id: Int, val name: String = "", val kind: PersonKind = PersonKind.NAMED) {
+data class Person(val id: Int, val name: String? = null, val kind: PersonKind = PersonKind.NAMED, val number: Int = 0) {
     val isMe get() = kind == PersonKind.ME
 }
 
@@ -34,7 +37,7 @@ data class Gone(
 @Serializable
 data class Line(
     val id: Int,
-    val name: String = "",
+    val name: String? = null,
     val amount: Long = 0,
     /** Shares by person id. */
     val shares: Map<Int, Int> = emptyMap(),
@@ -50,15 +53,8 @@ data class Line(
     /** The user said that it is, or is not, a product. */
     val kindByHand: Boolean = false,
 ) {
-    val isBlank get() = name.isBlank() && amount == 0L
+    val isBlank get() = name.isNullOrBlank() && amount == 0L
     val taken get() = everyone || shares.isNotEmpty()
-
-    /** The name without the quantity printed before it. */
-    val product get() = name.replace(QUANTITY, "")
-
-    private companion object {
-        val QUANTITY = Regex("""^\s*\d{1,2}\s*[x×]?\s+(?=\S)""")
-    }
 }
 
 enum class ChargeKind { TAX, SERVICE, DISCOUNT }
@@ -67,7 +63,7 @@ enum class ChargeKind { TAX, SERVICE, DISCOUNT }
 @Serializable
 data class Charge(
     val id: Int,
-    val name: String = "",
+    val name: String? = null,
     val amount: Long = 0,
     /** Over all the products. When set, [amount] follows it. */
     val percent: Int? = null,
@@ -92,7 +88,7 @@ data class Tip(
 @Serializable
 data class Bill(
     val id: Long,
-    val name: String,
+    val name: String? = null,
     /** Epoch milliseconds. */
     val date: Long,
     val currency: String,

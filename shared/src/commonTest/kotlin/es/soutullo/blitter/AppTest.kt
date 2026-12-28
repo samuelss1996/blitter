@@ -47,7 +47,7 @@ class AppTest {
     }
 
     private val App.bill get() = assertNotNull(state.bill)
-    private val App.line get() = { name: String -> bill.lines.first { it.product == name }.id }
+    private val App.line get() = { name: String -> bill.lines.first { productOf(it) == name }.id }
     private val App.people get() = bill.people.map { nameOf(it) }
 
     private val receipt = arrayOf("CASA PEPA", "2 Pulpo | 33,00", "Pan | 4,50", "Vino | 12,00", "TOTAL | 49,50")
@@ -257,9 +257,10 @@ class AppTest {
         nameLine(bill.nextId, "Vale"); amountLine(bill.lines[1].id, "-10")
         amountLine(bill.nextId, "20")
         reviewDone()
-        assertEquals(listOf("Pan", "Producto"), bill.lines.map { it.name })
+        assertEquals(listOf("Pan", null), bill.lines.map { it.name })
+        assertEquals(listOf("Pan", "Producto"), bill.lines.map { nameOf(it) })
         assertEquals("Vale" to -1_000L, bill.charges.single().let { it.name to it.amount })
-        assertEquals("Cuenta del 24/12/2026", bill.name)
+        assertEquals("Cuenta del 24/12/2026", nameOf(bill))
         back(); back()
         assertEquals(Screen.Camera(), state.screen)
         byHand()
@@ -282,14 +283,14 @@ class AppTest {
         chargeAsPercent(id, true); amountCharge(id, "10")
         assertEquals("Descuento 10 %" to -495L, bill.charges.single().let { label(it) to it.amount })
         nameCharge(id, "Descuento 10 %")
-        assertEquals("Descuento", bill.charges.single().name)
+        assertEquals("Descuento", nameOf(bill.charges.single()))
         nameCharge(id, "Club 5%")
         assertEquals("Club 5% 10 %", label(bill.charges.single()))
         nameCharge(id, "Descuento")
         amountLine(line("Pan"), "14,50")
         assertEquals(-595, bill.charges.single().amount)
         chargeAsPercent(id, false)
-        assertEquals("Descuento", bill.charges.single().name)
+        assertEquals("Descuento", nameOf(bill.charges.single()))
         tidyReview()
         assertTrue(bill.charges.isEmpty())
     }
@@ -350,7 +351,7 @@ class AppTest {
         }
         defaultTip("10")
         assertEquals(1_000, tipWith(ChargeKind.TAX))
-        assertEquals("Impuestos", bill.charges.single().name)
+        assertEquals("Impuestos", nameOf(bill.charges.single()))
         assertEquals(1_000, tipWith(ChargeKind.TAX, "Servicio de mesa"))
         assertEquals(0, tipWith(ChargeKind.SERVICE))
         assertEquals(0, tipWith(ChargeKind.SERVICE, "Bedienung"))
@@ -791,20 +792,43 @@ class AppTest {
     fun peopleInAnotherLanguage() = with(app()) {
         photo(); reviewDone(); removePerson(bill.people.single().id); typePerson(bill.nextId, "yo "); addUnnamed()
         assertEquals(listOf(PersonKind.ME, PersonKind.UNNAMED), bill.people.map { it.kind })
-        assertEquals("", bill.people[0].name)
+        assertEquals(listOf(null, null), bill.people.map { it.name })
         words = words.copy(me = "Me", person = "Person %s")
-        assertEquals(listOf("Me", "Persona 2"), people)
+        assertEquals(listOf("Me", "Person 2"), people)
         startPicking()
         assertEquals(listOf(Known.ME), state.recents.last)
         assertEquals(known("Yo", "Brais", "Carme", "Elena"), recents.all)
         back()
         // Choosing it again removes it, and does not add someone else.
         togglePerson(Known.ME)
-        assertEquals(listOf("Persona 2"), people)
+        assertEquals(listOf("Person 2"), people)
         togglePerson(Known.ME); typePerson(bill.people[0].id, "Ana"); startPicking()
         assertEquals(known("Ana", "Yo"), state.recents.last)
         val again = app().apply { load(saved.values.toList(), this@AppTest.recents, state.settings); words = words.copy(me = "Eu"); open(saved.keys.single()) }
         assertEquals(listOf("Ana", "Eu"), again.people)
+    }
+
+    /** The names that the app gives are not saved in any language either. */
+    @Test
+    fun namesInAnotherLanguage() = with(app()) {
+        newBill(); byHand()
+        amountLine(bill.nextId, "10"); amountLine(bill.nextId, "5")
+        nameLine(bill.lines[1].id, "Producto"); addCharge(ChargeKind.TAX); amountCharge(bill.charges[0].id, "2"); tidyReview()
+        assertEquals("Cuenta del 24/12/2026", nameOf(bill))
+        words = words.copy(product = "Product", tax = "Tax", service = "Service", billFrom = "Bill from %s", copyOf = "Copy of %s")
+        // The one written by hand is a name like any other.
+        assertEquals(listOf("Product", "Producto"), bill.lines.map { nameOf(it) })
+        assertEquals("Tax", label(bill.charges[0]))
+        assertEquals("Bill from 24/12/2026", nameOf(bill))
+        // Leaving a field as it was, or empty, is not giving a name.
+        nameLine(bill.lines[0].id, "Product"); nameCharge(bill.charges[0].id, "Tax"); renameBill("Bill from 24/12/2026")
+        assertEquals(listOf(null, null, null), listOf(bill.lines[0].name, bill.charges[0].name, bill.name))
+        nameLine(bill.lines[1].id, ""); nameCharge(bill.charges[0].id, ""); renameBill("")
+        assertEquals(listOf("", "", ""), listOf(nameOf(bill.lines[1]), nameOf(bill.charges[0]), nameOf(bill)))
+        tidyReview()
+        assertEquals(listOf("Product", "Tax", "Bill from 24/12/2026"), listOf(nameOf(bill.lines[1]), nameOf(bill.charges[0]), nameOf(bill)))
+        reviewDone(); finishLater(); search("bill from")
+        assertEquals(1, foundBills.size)
     }
 
     /** Until 3.0.0 was tried, the name was saved too. */

@@ -62,7 +62,7 @@ fun NamesScreen(app: App, platform: Platform) {
     Page(
         stringResource(Res.string.who_title),
         header = {
-            TopBar(app, "${bill.name} · ${app.money.text(bill.total)}")
+            TopBar(app, "${app.nameOf(bill)} · ${app.money.text(bill.total)}")
             Folding(!keyboard) { Title(stringResource(Res.string.who_title)) }
         },
         footer = {
