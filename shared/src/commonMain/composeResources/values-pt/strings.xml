@@ -126,13 +126,10 @@
     <string name="remove_question_you">Você pagava %1$s. O que fazemos com isso?</string>
     <string name="share_shared">Dividir o que compartilhava</string>
     <string name="share_shared_you">Dividir o que você compartilhava</string>
-    <string name="share_shared_help">%1$s, entre quem compartilhava. O que era só dessa pessoa, %2$s, você divide.</string>
-    <string name="share_shared_help_you">%1$s, entre quem compartilhava. O que era só seu, %2$s, você divide.</string>
-    <string name="share_with_others">Dividir entre os demais</string>
-    <string name="share_with_others_help">Cada coisa, entre quem a compartilhava.</string>
-    <string name="share_with_others_help_you">Cada coisa, entre quem a compartilhava.</string>
-    <string name="choose_payer">Escolher quem paga</string>
-    <string name="choose_payer_help">Você divide %1$s, para uma pessoa ou várias.</string>
+    <string name="share_among_sharers">Dividir entre quem compartilhava</string>
+    <string name="choose_payers">Escolher quem paga</string>
+    <string name="left_shared_line">entre quem compartilhava</string>
+    <string name="left_yours_line">você divide</string>
     <string name="copied_from">Copiado de %1$s</string>
     <string name="copied_from_you">Copiado de você</string>
     <string name="copy_removed">Seleção removida</string>
