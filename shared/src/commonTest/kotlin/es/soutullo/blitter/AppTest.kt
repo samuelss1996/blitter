@@ -801,6 +801,19 @@ class AppTest {
         assertEquals("Yo", saved.values.single().people[0].name)
     }
 
+    /** The language changed while the app was closed. */
+    @Test
+    fun openingInAnotherLanguage() {
+        app().apply { photo(); reviewDone() }
+        val bills = saved.values.toList()
+        for (me in listOf("Me", "Eu")) with(App({ time++ }, { euro }, { euro }, { "" }, { true }, { _, _, _ -> })) {
+            load(bills, recents, state.settings)
+            speak(Words(me, "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%"))
+            assertEquals(me, state.bills.single().people.single().name)
+            assertEquals(me, state.recents.all.first())
+        }
+    }
+
     @Test
     fun erasingANameLetterByLetter() = with(app()) {
         picked()
