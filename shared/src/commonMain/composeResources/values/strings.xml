@@ -146,7 +146,7 @@
     <string name="share_with_others_help">Each thing, between those who shared it with them.</string>
     <string name="share_with_others_help_you">Each thing, between those who shared it with you.</string>
     <string name="choose_payer">Choose who pays for it</string>
-    <string name="choose_payer_help">All %1$s, one or several people.</string>
+    <string name="choose_payer_help">All %1$s is up to you: one person or several.</string>
     <string name="copied_from">Copied from %1$s</string>
     <string name="copied_from_you">Copied from you</string>
     <string name="copy_removed">Selection removed</string>

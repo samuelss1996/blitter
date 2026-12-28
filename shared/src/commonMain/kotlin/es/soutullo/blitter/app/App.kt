@@ -52,7 +52,8 @@ class App(
         get() = current
         private set(next) { if (!still) current = next }
 
-    var words = Words("Me", "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%")
+    /** Empty until [speak], so the first language is always a new one for what was saved. */
+    var words = Words("", "", "", "", "", "", "", "", "")
         private set
 
     private val bill get() = checkNotNull(state.bill)
