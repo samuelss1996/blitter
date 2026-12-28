@@ -43,7 +43,6 @@ import es.soutullo.blitter.app.plain
 import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.res.*
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -55,7 +54,8 @@ fun NamesScreen(app: App, platform: Platform) {
     var current by remember { mutableStateOf<Int?>(null) }
     val keyboard = platform.keyboardTakesRoom()
     // Leaving a line removes it if it is empty and tells apart the repeated names.
-    LaunchedEffect(current, app) { if (current == null) { delay(180); app.tidyPeople() } }
+    val left = current == null && s.focus == null
+    LaunchedEffect(left, app) { if (left) app.tidyPeople() }
     val count = bill.people.count { app.nameOf(it).isNotBlank() }
     val writing = bill.people.firstOrNull { it.id == current }?.let { app.nameOf(it).trim() }.orEmpty()
 

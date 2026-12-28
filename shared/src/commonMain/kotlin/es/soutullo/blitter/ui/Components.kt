@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION") // Fields with their own state do not fit a text that lives in the bill.
-
 package es.soutullo.blitter.ui
 
 import androidx.compose.animation.core.tween
@@ -39,22 +37,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -81,20 +87,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.substring
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -378,19 +379,9 @@ fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, c
     }
 }
 
-/** Handwritten digits lean out of their width and the field would cut the last one, so it ends with a narrow space. */
-private val Slanted = VisualTransformation { text ->
-    if (text.isEmpty()) return@VisualTransformation TransformedText(text, OffsetMapping.Identity)
-    val end = AnnotatedString("\u00A0", SpanStyle(fontSize = 16.sp))
-    TransformedText(text + end, object : OffsetMapping {
-        override fun originalToTransformed(offset: Int) = offset
-        override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(text.length)
-    })
-}
-
 /**
- * A text to write over. If [editing] is given, it replaces [text] while it has the cursor and is selected whole, which is
- * how amounts work.
+ * A text to write over. If [editing] is given, it takes the place of [text] while it has the cursor, and the first thing that is
+ * written takes the place of it all, which is how amounts work.
  */
 @Composable
 fun Field(
@@ -398,45 +389,74 @@ fun Field(
     editing: (() -> String)? = null, hint: String = "", hintStyle: TextStyle = style, capital: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     action: ImeAction = ImeAction.Next, onAction: () -> Unit = {}, wanted: Boolean = false, onWanted: () -> Unit = {}, onFocus: (Boolean) -> Unit = {},
 ) {
-    var value by remember { mutableStateOf(TextFieldValue(text)) }
+    val field = remember { TextFieldState(text) }
+    /** Marked, to be replaced by what is written. It is not a selection of the system, whose handles would cover what is below. */
+    var marked by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
-    var selecting by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     val writing = LocalWriting.current
+    val told = remember { Told(text) }.also { it.tell = onText }
     DisposableEffect(Unit) { onDispose { writing.end(requester) } }
-    if (!focused || editing == null) if (value.text != text) value = TextFieldValue(text, TextRange(text.length))
-    LaunchedEffect(wanted) { if (wanted) { delay(60); requester.requestFocus(); onWanted() } }
-    LaunchedEffect(selecting) { if (selecting) { delay(350); selecting = false } }
+    // What changes somewhere else. An amount does not while it is being written.
+    val follows = !focused || editing == null
+    fun become(new: String) { told.last = new; field.setTextAndPlaceCursorAtEnd(new) }
+    SideEffect { if (follows && !field.text.contentEquals(text)) become(text) }
+    // What is written is told at once. This is for what does not go through there, like undoing with a real keyboard.
+    LaunchedEffect(Unit) { snapshotFlow { field.text.toString() }.collect { told.now(it) } }
+    // Without the cursor, a long text is seen from its start.
+    val scroll = rememberScrollState()
+    LaunchedEffect(focused) { if (!focused) scroll.scrollTo(0) }
+    LaunchedEffect(wanted) {
+        if (!wanted) return@LaunchedEffect
+        // It is refused until it is on the screen.
+        while (!requester.requestFocus(FocusDirection.Enter)) withFrameNanos { }
+        onWanted()
+    }
+    val slanted = style.textAlign == TextAlign.End && style.fontFamily == LocalLetters.current.hand
+    val mark = LocalTextSelectionColors.current.backgroundColor
+    val look = remember(slanted, mark) {
+        OutputTransformation {
+            if (length == 0) return@OutputTransformation
+            if (marked) addStyle(SpanStyle(background = mark), 0, length)
+            // Handwritten digits lean out of their width and the field would cut the last one, so it ends with a narrow space.
+            if (slanted) { append("\u00A0"); addStyle(SpanStyle(fontSize = 16.sp), length - 1, length) }
+        }
+    }
     BasicTextField(
-        value,
-        { new ->
-            // The tap that focuses it arrives late, with the cursor and maybe the text of before.
-            if (selecting && (new.text == value.text || new.text == text)) return@BasicTextField
-            selecting = false
-            val changed = new.text != value.text
-            value = new
-            if (changed) onText(new.text)
-        },
+        field,
         modifier.focusRequester(requester).onFocusChanged {
             if (it.isFocused != focused) {
                 focused = it.isFocused
                 if (focused) writing.start(requester) else writing.end(requester)
-                if (editing != null) {
-                    val now = if (focused) editing() else text
-                    value = TextFieldValue(now, if (focused) TextRange(0, now.length) else TextRange.Zero)
-                    selecting = focused
-                } else value = value.copy(selection = if (focused) TextRange(value.text.length) else TextRange.Zero)
+                told.now(field.text.toString())
+                if (focused) become(if (editing != null) editing() else field.text.toString())
+                marked = focused && editing != null
                 onFocus(focused)
             }
         }.semantics { contentDescription = label },
-        singleLine = true, textStyle = style, visualTransformation = if (style.textAlign == TextAlign.End && style.fontFamily == LocalLetters.current.hand) Slanted else VisualTransformation.None, cursorBrush = SolidColor(colors.pen),
+        inputTransformation = {
+            // Moving the cursor also comes here, without changes: then it is only not marked any more.
+            if (marked && changes.changeCount > 0) replace(0, length, (0 until changes.changeCount).joinToString("") { asCharSequence().substring(changes.getRange(it)) })
+            marked = false
+            told.now(asCharSequence().toString())
+        },
+        textStyle = style, lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(if (marked && field.text.isNotEmpty()) Color.Transparent else colors.pen),
         keyboardOptions = KeyboardOptions(capital, keyboardType = if (editing != null) KeyboardType.Decimal else KeyboardType.Text, imeAction = action),
-        keyboardActions = KeyboardActions { onAction() },
-        decorationBox = { inner ->
+        onKeyboardAction = { onAction() },
+        outputTransformation = look, scrollState = scroll,
+        decorator = { inner ->
             Box(contentAlignment = when (style.textAlign) { TextAlign.End -> Alignment.CenterEnd; TextAlign.Center -> Alignment.Center; else -> Alignment.CenterStart }) {
-                if (value.text.isEmpty() && hint.isNotEmpty()) androidx.compose.foundation.text.BasicText(hint, Modifier.clearAndSetSemantics { }, hintStyle, maxLines = 1)
+                if (field.text.isEmpty() && hint.isNotEmpty()) BasicText(hint, Modifier.clearAndSetSemantics { }, hintStyle, maxLines = 1)
                 inner()
+                // The tap that starts writing an amount does not reach the field: it would put the cursor under the finger, and the amount would not be marked.
+                if (editing != null && !focused) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { requester.requestFocus(FocusDirection.Enter) } })
             }
         },
     )
+}
+
+/** The last text that a field and the bill both know, so that only what the user writes is told. */
+private class Told(var last: String) {
+    var tell: (String) -> Unit = {}
+    fun now(text: String) { if (text != last) { last = text; tell(text) } }
 }

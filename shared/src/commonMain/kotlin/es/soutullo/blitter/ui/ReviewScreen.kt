@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -79,6 +81,7 @@ import es.soutullo.blitter.model.Source
 import es.soutullo.blitter.model.percentText
 import es.soutullo.blitter.res.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 
 /** The photos of a bill, loaded once. */
@@ -100,7 +103,9 @@ fun ReviewScreen(app: App, platform: Platform) {
     val focus = LocalFocusManager.current
     // Row with the cursor. Zero is the total or the name, null is none.
     var current by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(current == null, app) { if (current == null) { delay(200); app.tidyReview() } }
+    // Going from one to another, there is one that wants it.
+    val left = current == null && s.focus == null
+    LaunchedEffect(left, app) { if (left) app.tidyReview() }
     val onFocus = { id: Int -> { on: Boolean -> if (on) current = id else if (current == id) current = null } }
     val keyboard = platform.keyboardTakesRoom()
     val writing = bill.source == Source.HAND
@@ -142,8 +147,10 @@ fun ReviewScreen(app: App, platform: Platform) {
         // In a very long one, the lines that are not seen yet are made little by little.
         var made by remember { mutableIntStateOf(SEEN) }
         LaunchedEffect(Unit) { while (made < (app.state.bill?.lines?.size ?: 0)) { withFrameNanos { }; made += SEEN / 2 }; made = Int.MAX_VALUE }
+        // How much of the list is seen: the keyboard takes part of it.
+        var room by remember { mutableIntStateOf(0) }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().onSizeChanged { room = it.height }.padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
             // The last one is where to write another.
             val rows = bill.lines.map { it.id to it } + (bill.nextId to null)
@@ -162,7 +169,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                         nextOnName = { if (line?.let(app::nameOf).isNullOrBlank()) focus.clearFocus() else app.focusOn(Focus.Amount(id)) },
                         nextOnAmount = { app.focusOn(Focus.Name(next)) },
                         onDelete = { focus.clearFocus(); app.deleteLine(id) },
-                        change = notProduct.takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) },
+                        change = notProduct.takeIf { line != null && line.amount != 0L && bill.lines.size > 1 }, onChange = { focus.clearFocus(); app.notAProduct(id) }, room = { room },
                     ) { line?.area?.let { PhotoPiece(photos[it.photo], it, Modifier.weight(1f)) } }
                 }
             }
@@ -177,7 +184,7 @@ fun ReviewScreen(app: App, platform: Platform) {
                     current = current == charge.id, wanted = s.focus, zero = zero, onFocus = remember(charge.id) { onFocus(charge.id) }, onName = { app.nameCharge(charge.id, it) },
                     onAmount = { app.amountCharge(charge.id, it) }, nextOnName = { app.focusOn(Focus.Amount(charge.id)) }, nextOnAmount = { focus.clearFocus() },
                     onDelete = { focus.clearFocus(); app.deleteCharge(charge.id) },
-                    change = stringResource(Res.string.is_a_product).takeIf { charge.amount != 0L }, onChange = { focus.clearFocus(); app.isAProduct(charge.id) },
+                    change = stringResource(Res.string.is_a_product).takeIf { charge.amount != 0L }, onChange = { focus.clearFocus(); app.isAProduct(charge.id) }, room = { room },
                 ) {
                     if (charge.area != null) PhotoPiece(photos[charge.area.photo], charge.area, Modifier.weight(1f))
                     else {
@@ -213,7 +220,7 @@ private fun Printing(place: Int, on: Boolean, content: @Composable () -> Unit) {
 private fun EntryRow(
     app: App, id: Int, name: String, amount: String, editing: () -> String, amountDoubt: Boolean = false,
     ghost: Boolean = false, alone: Boolean = false, current: Boolean, wanted: Focus?, zero: String, onFocus: (Boolean) -> Unit, onName: (String) -> Unit, onAmount: (String) -> Unit,
-    nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, change: String?, onChange: () -> Unit,
+    nextOnName: () -> Unit, nextOnAmount: () -> Unit, onDelete: () -> Unit, change: String?, onChange: () -> Unit, room: () -> Int,
     tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val letters = LocalLetters.current
@@ -222,10 +229,11 @@ private fun EntryRow(
     val measurer = rememberTextMeasurer()
     // The field scrolls into view on its own, but what appears under it does not.
     val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(current) { if (current) { delay(350); view.bringIntoView() } }
+    var height by remember { mutableIntStateOf(0) }
+    LaunchedEffect(current) { if (current) snapshotFlow { height to room() }.collectLatest { view.bringIntoView() } }
     val box by turning(current)
     Column(
-        Modifier.fillMaxWidth().bringIntoViewRequester(view).padding(vertical = 3.dp * box).then(
+        Modifier.fillMaxWidth().bringIntoViewRequester(view).onSizeChanged { height = it.height }.padding(vertical = 3.dp * box).then(
             if (box > 0f) Modifier.background(colors.editing.copy(alpha = box), Soft).border(1.5.dp, colors.pen.copy(alpha = box), Soft) else Modifier,
         ).padding(horizontal = 6.dp),
     ) {
