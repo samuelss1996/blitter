@@ -232,9 +232,9 @@ private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> 
             Modifier.fillMaxWidth().tap { app.expand(id) }.semantics { if (open) collapse { app.expand(id); true } else expand { app.expand(id); true } }.noting { sizes.closed = it }.heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (big) Column(Modifier.weight(1f).padding(end = 10.dp, top = 6.dp, bottom = 12.dp)) { Written(person.name, size = 33f); pays() }
+            if (big) Column(Modifier.weight(1f).padding(end = 10.dp, top = 6.dp, bottom = 12.dp)) { Written(app.nameOf(person), size = 33f); pays() }
             else Row(Modifier.weight(1f)) {
-                Leading(Modifier.weight(1f).alignByBaseline()) { Written(person.name, size = 33f) }
+                Leading(Modifier.weight(1f).alignByBaseline()) { Written(app.nameOf(person), size = 33f) }
                 Box(Modifier.alignByBaseline()) { pays() }
             }
             val turn = turning(open)
@@ -304,7 +304,7 @@ fun App.rowNames(bill: Bill): (Own) -> String {
             is Own.Product -> row.line.product
             is Own.Extra -> label(row.charge)
             is Own.TipPart -> tip
-            is Own.Left -> left[row.person.id] ?: row.person.name
+            is Own.Left -> left.getValue(row.person.id)
         }
     } }
 }

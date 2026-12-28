@@ -61,13 +61,13 @@ fun rememberSharing(app: App, platform: Platform): (Int?) -> Unit {
             add(Row.Center(bill.name, 18f, true, Light.ink)); add(Row.Center("${platform.shortDate(bill.date)} · ${platform.time(bill.date)}", 12f, false, Light.faded))
             add(Row.Dashes)
             for ((p, products) in own) {
-                add(Row.Person(p.name, app.money.text(split.pays[p.id] ?: 0)))
+                add(Row.Person(app.nameOf(p), app.money.text(split.pays[p.id] ?: 0)))
                 if (detailed) for (o in products) add(Row.Own(sharesText(o), nameOf(o), app.money.text(o.amount)))
             }
             if (person == null) { add(Row.Dashes); add(Row.Total(total, app.money.text(split.total))) }
             add(Row.Space(8f)); add(Row.Center("Blitter", 12f, false, Light.faded))
         }
-        val name = bill.people.firstOrNull { it.id == person }?.name
+        val name = bill.people.firstOrNull { it.id == person }?.let { app.nameOf(it) }
         if (!drawing) {
             drawing = true
             scope.launch {

@@ -21,6 +21,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import es.soutullo.blitter.app.App
 import es.soutullo.blitter.app.Theme
+import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.OldDatabase
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.data.Store
@@ -92,8 +93,7 @@ class Blitter(private val context: Context, version: String, adUnit: String, log
             if (file.exists()) old = AndroidSQLiteDriver().open(file.path)
             val data = old?.let { OldDatabase(it, platform.localMoney, tax, me) }
             val recents = data?.recents() ?: Recents()
-            val all = if (recents.all.any { it.equals(me, ignoreCase = true) }) recents.all else listOf(me) + recents.all
-            store.import(data?.bills().orEmpty(), recents.copy(all = all, me = me))
+            store.import(data?.bills().orEmpty(), if (Known.ME in recents.all) recents else recents.copy(all = listOf(Known.ME) + recents.all))
         } catch (e: Exception) {
             Log.e(TAG, "Could not read the old bills", e)
         } finally {

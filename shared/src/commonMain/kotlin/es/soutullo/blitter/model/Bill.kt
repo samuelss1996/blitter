@@ -15,9 +15,9 @@ data class Area(val photo: Int, val left: Float, val top: Float, val right: Floa
 
 enum class PersonKind { NAMED, ME, UNNAMED }
 
-/** What someone is does not depend on the name, which is in the language the bill was made in. */
+/** The user has no name here: what the app calls them is in the language of the phone. */
 @Serializable
-data class Person(val id: Int, val name: String, val kind: PersonKind = PersonKind.NAMED) {
+data class Person(val id: Int, val name: String = "", val kind: PersonKind = PersonKind.NAMED) {
     val isMe get() = kind == PersonKind.ME
 }
 

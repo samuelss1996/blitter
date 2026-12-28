@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Area
 import es.soutullo.blitter.model.Bill
@@ -52,9 +53,8 @@ class App(
         get() = current
         private set(next) { if (!still) current = next }
 
-    /** Empty until [speak], so the first language is always a new one for what was saved. */
-    var words = Words("", "", "", "", "", "", "", "", "")
-        private set
+    /** The screens set them before anything else. */
+    var words by mutableStateOf(Words("Me", "Person %s", "Product", "Discount", "Service", "Tax", "Bill from %s", "Copy of %s", "%s%"))
 
     private val bill get() = checkNotNull(state.bill)
     /** The one for new bills. */
@@ -93,18 +93,8 @@ class App(
         if (openBill != null && state.bill == null) open(openBill)
     }
 
-    /** The screens call it before anything else. The user is called in the language of the phone, also in what was already saved. */
-    fun speak(new: Words) {
-        if (words == new) return
-        words = new
-        fun Person.translated() = if (isMe) copy(name = new.me) else this
-        fun Bill.translated() = if (sharers.none { it.isMe && it.name != new.me }) this else copy(people = people.map { it.translated() }, gone = gone.map { it.copy(person = it.person.translated()) })
-        val bills = state.bills.map { it.translated() }
-        val trash = state.trash.map { it.translated() }
-        val bill = state.bill?.translated()
-        val recents = state.recents.calling(new.me)
-        if (bills != state.bills || trash != state.trash || bill != state.bill || recents != state.recents) set(state.copy(bills = bills, trash = trash, bill = bill, recents = recents, undo = null))
-    }
+    fun nameOf(person: Person) = if (person.isMe) words.me else person.name
+    fun nameOf(who: Known) = who.name ?: words.me
 
     /** Puts [bill] as the open one, and in the list once it has something. */
     private fun State.with(bill: Bill): State {
@@ -456,27 +446,30 @@ class App(
         if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.at(Screen.Summary))
         val tip = if (b.tip.chosen) b.tip else if (b.hasService) Tip() else Tip(state.settings.defaultTip)
         // The user is almost always one of them.
-        val named = if (b.people.isEmpty()) b.adding(words.me) else b
+        val named = if (b.people.isEmpty()) b.adding(Known.ME) else b
         set(tidy.with(named.copy(step = Step.NAMES, tip = tip)).at(Screen.Names))
     }
 
     // People
 
-    private fun person(id: Int, name: String) = Person(id, name, if (name.trim().equals(words.me, ignoreCase = true)) PersonKind.ME else PersonKind.NAMED)
+    private fun person(id: Int, who: Known) = who.name?.let { Person(id, it) } ?: Person(id, kind = PersonKind.ME)
+
+    /** Who is meant by a name written by hand. */
+    private fun known(name: String) = if (name.equals(words.me, ignoreCase = true)) Known.ME else Known(name)
 
     private fun hasProducts(person: Int) = bill.lines.any { person in it.shares }
 
-    /** Writing on line [id] of the list. */
+    /** Writing on line [id] of the list. Who it is, is not known until leaving the line. */
     fun typePerson(id: Int, text: String) {
         val name = text.take(24)
         val old = bill.people.firstOrNull { it.id == id }
         if (old == null) {
             if (name.isBlank()) return
-            edit { it.copy(people = it.people + person(id, name), nextId = maxOf(it.nextId, id + 1)) }
-        } else if (old.name != name) {
+            edit { it.copy(people = it.people + Person(id, name), nextId = maxOf(it.nextId, id + 1)) }
+        } else if (nameOf(old) != name) {
             // Letter by letter, the last one before erasing it all is not the name.
             state = state.copy(renaming = mapOf(id to old) + state.renaming)
-            edit { b -> b.copy(people = b.people.map { if (it.id == id) person(id, name) else it }) }
+            edit { b -> b.copy(people = b.people.map { if (it.id == id) Person(id, name) else it }) }
         }
     }
 
@@ -485,28 +478,30 @@ class App(
         val b = from.bill ?: return from
         var out = b
         var message: Message? = null
-        for (p in b.people) if (p.name.isBlank()) {
+        for (p in b.people) if (nameOf(p).isBlank()) {
             if (b.lines.any { p.id in it.shares }) message = Message.PersonGone(from.renaming[p.id] ?: p)
             out = out.without(p.id)
         }
         val seen = mutableSetOf<String>()
         out = out.copy(people = out.people.map { p ->
-            val name = p.name.trim()
+            val name = nameOf(p).trim()
             var unique = name
             var n = 2
             while (!seen.add(unique.lowercase())) unique = "$name ${n++}"
-            if (unique == name) p.copy(name = name) else person(p.id, unique)
+            if (unique == name && p.kind == PersonKind.UNNAMED) p else person(p.id, known(unique))
         })
         val clean = from.copy(renaming = emptyMap())
         if (out == b) return clean
-        val before = clean.with(b.copy(people = b.people.map { p -> if (p.name.isBlank()) from.renaming[p.id] ?: p else p }))
+        val before = clean.with(b.copy(people = b.people.map { p -> if (nameOf(p).isBlank()) from.renaming[p.id] ?: p else p }))
         return clean.with(out).let { if (message != null) it.saying(message, before) else it }
     }
 
     fun tidyPeople() { if (state.screen == Screen.Names) set(tidiedPeople(state)) }
 
-    private fun hasPerson(name: String, b: Bill = bill) = b.people.any { it.name.trim().equals(name, ignoreCase = true) }
-    private fun Bill.adding(name: String) = copy(people = people + person(nextId, name), nextId = nextId + 1)
+    /** By the name, as it is seen. */
+    fun find(name: String, b: Bill? = state.bill) = b?.people?.firstOrNull { nameOf(it).trim().equals(name, ignoreCase = true) }
+    private fun hasPerson(name: String, b: Bill? = state.bill) = find(name, b) != null
+    private fun Bill.adding(who: Known) = copy(people = people + person(nextId, who), nextId = nextId + 1)
 
     /** "Person 4". */
     private fun Bill.addingUnnamed(): Bill {
@@ -528,35 +523,35 @@ class App(
         return if (named != null) next.saying(Message.PersonGone(named), this) else next
     }
 
-    fun togglePerson(name: String) = people { s ->
-        val old = s.bill!!.people.firstOrNull { it.name.equals(name, ignoreCase = true) }
-        if (old != null) s.withoutPeople(listOf(old.id)) else s.with(s.bill.adding(name))
+    fun togglePerson(who: Known) = people { s ->
+        val old = find(nameOf(who), s.bill!!)
+        if (old != null) s.withoutPeople(listOf(old.id)) else s.with(s.bill.adding(who))
     }
 
     fun removePerson(id: Int) = people { s -> if (s.bill!!.people.any { it.id == id }) s.withoutPeople(listOf(id)) else s }
 
-    val allFromLastTime get() = state.recents.last.all { hasPerson(it) }
+    val allFromLastTime get() = state.recents.last.all { hasPerson(nameOf(it)) }
 
     fun toggleLastTime() {
         val all = allFromLastTime
         people { s ->
             val b = s.bill!!
-            if (all) s.withoutPeople(b.people.filter { p -> s.recents.last.any { it.equals(p.name, ignoreCase = true) } }.map { it.id })
-            else s.with(s.recents.last.fold(b) { acc, n -> if (hasPerson(n, acc)) acc else acc.adding(n) })
+            if (all) s.withoutPeople(s.recents.last.mapNotNull { find(nameOf(it), b)?.id })
+            else s.with(s.recents.last.fold(b) { acc, n -> if (hasPerson(nameOf(n), acc)) acc else acc.adding(n) })
         }
     }
 
     fun addUnnamed() = people { s -> s.with(s.bill!!.addingUnnamed()) }
 
     /** Completes what was being written on line [id] with a recent name. */
-    fun completePerson(id: Int, name: String) {
-        typePerson(id, name)
+    fun completePerson(id: Int, who: Known) {
+        typePerson(id, nameOf(who))
         set(tidiedPeople(state).copy(focus = Focus.NextPerson))
     }
 
-    fun forget(name: String) = set(state.copy(recents = state.recents.without(name)).saying(Message.RecentGone(name)))
+    fun forget(who: Known) = set(state.copy(recents = state.recents.without(who)).saying(Message.RecentGone(who)))
 
-    private fun Recents.with(b: Bill) = used(b.people.filter { it.kind != PersonKind.UNNAMED }.map { it.name })
+    private fun Recents.with(b: Bill) = used(b.people.filter { it.kind != PersonKind.UNNAMED }.map { if (it.isMe) Known.ME else Known(it.name) })
 
     fun startPicking() {
         val tidy = tidiedPeople(state)
@@ -572,7 +567,7 @@ class App(
         var n = 2
         var unique = clean
         while (unique.isNotEmpty() && hasPerson(unique)) unique = "$clean ${n++}"
-        val next = if (unique.isEmpty()) b.addingUnnamed() else b.adding(unique)
+        val next = if (unique.isEmpty()) b.addingUnnamed() else b.adding(known(unique))
         set(state.with(next).copy(recents = state.recents.with(next)).at(Screen.Pick(next.people.lastIndex, amending = true)))
     }
 
@@ -773,9 +768,9 @@ class App(
     fun defaultTip(text: String) = settings(state.settings.copy(defaultTip = parsePercent(text)))
     fun theme(theme: Theme) { settings(state.settings.copy(theme = theme)); show(null) }
     fun vibration(on: Boolean) = settings(state.settings.copy(vibration = on))
-    val hasData get() = state.bills.isNotEmpty() || state.trash.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.equals(words.me, ignoreCase = true) }
+    val hasData get() = state.bills.isNotEmpty() || state.trash.isNotEmpty() || (state.recents.all + state.recents.last).any { !it.isMe }
     fun eraseAll() {
-        home(state.copy(bills = emptyList(), trash = emptyList(), recents = Recents(all = listOf(words.me), me = words.me)))
+        home(state.copy(bills = emptyList(), trash = emptyList(), recents = Recents(all = listOf(Known.ME))))
         erased()
     }
 

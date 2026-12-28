@@ -16,7 +16,7 @@ import es.soutullo.blitter.model.pow10
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Reads `Bills.db`, the database of versions 1 and 2. It never writes to it. [me] is how the app called the user. */
+/** Reads `Bills.db`, the database of versions 1 and 2. It never writes to it. [me] is how the app calls the user. */
 class OldDatabase(private val db: SQLiteConnection, private val money: Money, private val taxName: String, private val me: String) {
     private class OldLine(val id: Long, val bill: Long, val name: String, val price: Double)
 
@@ -44,7 +44,7 @@ class OldDatabase(private val db: SQLiteConnection, private val money: Money, pr
             Bill(
                 id = id, name = b.getText(1), date = b.getLong(4), currency = money.code, source = if (byHand) Source.HAND else Source.PHOTO,
                 lines = products, charges = charges,
-                people = ids.map { person -> people.getValue(person).let { Person(number.getValue(person), it, if (it.equals(me, ignoreCase = true)) PersonKind.ME else PersonKind.NAMED) } },
+                people = ids.map { person -> people.getValue(person).let { if (isMe(it)) Person(number.getValue(person), kind = PersonKind.ME) else Person(number.getValue(person), it) } },
                 // Versions 1 and 2 also counted the tax. A finished bill keeps the tip it had.
                 tip = if (done && tax != 0L) Tip(fixed = ((products.sumOf { it.amount } + tax) * tip).roundToLong(), chosen = true)
                 else Tip((tip * 10_000).roundToInt().coerceAtMost(10_000), chosen = done || tip > 0),
@@ -67,8 +67,13 @@ class OldDatabase(private val db: SQLiteConnection, private val money: Money, pr
                 "JOIN bill_line ON bill_line_id = bill_line._id WHERE bill_id = (SELECT bill_id FROM bill_line JOIN bill_line_person " +
                 "ON bill_line_id = bill_line._id JOIN bill ON bill_id = bill._id ORDER BY date DESC, bill._id DESC LIMIT 1) ORDER BY person._id",
         ) { it.getText(0) }.filter { it in names }
-        return Recents(last, names.take(Recents.MAX))
+        fun List<String>.known() = map { if (isMe(it)) Known.ME else Known(it) }
+        return Recents(last.known(), names.take(Recents.MAX).known())
     }
+
+    /** The user was one more name, so this is the only way to know who it is. If there are "Me" and "me", only one of them. */
+    private val myName by lazy { rows("SELECT name FROM person ORDER BY _id") { it.getText(0) }.filter { it.equals(me, ignoreCase = true) }.let { names -> names.firstOrNull { it == me } ?: names.firstOrNull() } }
+    private fun isMe(name: String) = name == myName
 
     private fun minor(price: Double) = (price * pow10(money.digits)).roundToLong()
 

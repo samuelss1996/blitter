@@ -6,25 +6,27 @@ import es.soutullo.blitter.model.Bill
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Names already used, to pick them again. [me] is the one of the user, that depends on the language. */
+/** Someone who was in a bill. Without a name, the user. */
 @Serializable
-data class Recents(val last: List<String> = emptyList(), val all: List<String> = emptyList(), val me: String? = null) {
+data class Known(val name: String? = null) {
+    val isMe get() = name == null
 
-    /** [names] become the group of the last time. */
-    fun used(names: List<String>) = if (names.isEmpty()) this else copy(last = names, all = joined(names, all))
+    companion object { val ME = Known() }
+}
 
-    fun without(name: String) = copy(last = last - name, all = all - name)
+/** People already used, to pick them again. */
+@Serializable
+data class Recents(val last: List<Known> = emptyList(), val all: List<Known> = emptyList()) {
 
-    /** The user is now called [name]. */
-    fun calling(name: String): Recents {
-        fun List<String>.renamed() = map { if (it.equals(me, ignoreCase = true)) name else it }.distinctBy { it.lowercase() }
-        return if (me == name) this else Recents(last.renamed(), all.renamed(), name)
-    }
+    /** [people] become the group of the last time. */
+    fun used(people: List<Known>) = if (people.isEmpty()) this else copy(last = people, all = joined(people, all))
+
+    fun without(who: Known) = copy(last = last - who, all = all - who)
 
     /** Adds what there was before these. */
-    fun after(older: Recents) = Recents(last.ifEmpty { older.last }, joined(all, older.all), me ?: older.me)
+    fun after(older: Recents) = Recents(last.ifEmpty { older.last }, joined(all, older.all))
 
-    private fun joined(first: List<String>, then: List<String>) = (first + then).distinctBy { it.lowercase() }.take(MAX)
+    private fun joined(first: List<Known>, then: List<Known>) = (first + then).distinctBy { it.name?.lowercase() }.take(MAX)
 
     companion object { const val MAX = 200 }
 }
@@ -44,7 +46,16 @@ class Store(private val db: SQLiteConnection) {
         buildList { while (q.step()) runCatching { json.decodeFromString<Bill>(q.getText(0)) }.onSuccess { add(it) } }
     }
 
-    fun recents(): Recents = value(RECENTS)?.let { runCatching { json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
+    fun recents(): Recents = read<Recents>(RECENTS) ?: read<NamesOnly>(NAMES_ONLY)?.recents() ?: Recents()
+
+    private inline fun <reified T> read(name: String): T? = value(name)?.let { runCatching { json.decodeFromString<T>(it) }.getOrNull() }
+
+    /** How the trial versions of 3.0.0 saved the recents until the 28th of December of 2026, with the user as one more name. */
+    @Serializable
+    private class NamesOnly(val last: List<String> = emptyList(), val all: List<String> = emptyList(), val me: String? = null) {
+        fun recents() = Recents(last.known(), all.known())
+        private fun List<String>.known() = map { if (it.equals(me, ignoreCase = true)) Known.ME else Known(it) }
+    }
 
     fun save(bills: List<Bill>, deleted: Collection<Long> = emptyList(), recents: Recents? = null) = transaction {
         put(bills, "REPLACE")
@@ -81,5 +92,5 @@ class Store(private val db: SQLiteConnection) {
         try { work(); db.execSQL("COMMIT") } catch (e: Throwable) { db.execSQL("ROLLBACK"); throw e }
     }
 
-    private companion object { const val RECENTS = "recents"; const val IMPORTED = "imported" }
+    private companion object { const val RECENTS = "known"; const val NAMES_ONLY = "recents"; const val IMPORTED = "imported" }
 }

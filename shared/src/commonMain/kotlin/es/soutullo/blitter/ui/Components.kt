@@ -316,7 +316,7 @@ private fun textOf(m: Message): String = when (m) {
     Message.Duplicated -> stringResource(Res.string.duplicated)
     is Message.BillsGone -> pluralStringResource(Res.plurals.bills_gone, m.count, m.count)
     is Message.Restored -> pluralStringResource(Res.plurals.restored, m.count, m.count)
-    is Message.RecentGone -> stringResource(Res.string.recent_gone, m.name)
+    is Message.RecentGone -> stringResource(Res.string.recent_gone, m.who.name ?: stringResource(Res.string.word_me))
     Message.Rounded -> stringResource(Res.string.rounded)
 }
 

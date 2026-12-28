@@ -138,7 +138,7 @@ private fun BoxScope.SameAsSheet(app: App, bill: Bill) = Sheet(stringResource(Re
                 Modifier.fillMaxWidth().tap { if (same) app.show(null) else app.copy(p) }.semantics(mergeDescendants = true) { selected = same }.solidLine(colors.hairline, 1.dp).heightIn(min = 58.dp).padding(vertical = 6.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Written(p.name, Modifier.weight(0.4f), 27f, lines = 1)
+                Written(app.nameOf(p), Modifier.weight(0.4f), 27f, lines = 1)
                 Say(joined(bill.lines.filter { p.id in it.shares }.map { it.name }), Modifier.weight(0.6f), 14f, colors.faded, lines = 2)
             }
         }
@@ -249,10 +249,10 @@ fun RestScreen(app: App) {
             items(gone, key = { it.person.id }) { g ->
                 val products = bill.lines.count { g.person.id in bill.sharesOf(it) }
                 val what = stringResource(Res.string.products_and_amount, pluralStringResource(Res.plurals.products, products, products), app.money.text(split.owes(g)))
-                LeftRow(leftBy(g.person), what, bill, g.payers, stringResource(Res.string.among_others)) { app.show(Overlay.WhoPays(g.person.id)) }
+                LeftRow(app, leftBy(g.person), what, bill, g.payers, stringResource(Res.string.among_others)) { app.show(Overlay.WhoPays(g.person.id)) }
             }
             items(pending, key = { it.id }) { line ->
-                LeftRow(line.name, app.money.text(line.amount), bill, line.rest.orEmpty(), stringResource(Res.string.among_all)) { app.show(Overlay.WhoTook(line.id)) }
+                LeftRow(app, line.name, app.money.text(line.amount), bill, line.rest.orEmpty(), stringResource(Res.string.among_all)) { app.show(Overlay.WhoTook(line.id)) }
             }
         }
     }
@@ -260,8 +260,8 @@ fun RestScreen(app: App) {
 
 /** Something nobody has yet, and who is going to have it. */
 @Composable
-private fun LeftRow(name: String, about: String, bill: Bill, chosen: List<Int>, nobody: String, onTap: () -> Unit) {
-    val names = bill.people.filter { it.id in chosen }.map { it.name }
+private fun LeftRow(app: App, name: String, about: String, bill: Bill, chosen: List<Int>, nobody: String, onTap: () -> Unit) {
+    val names = bill.people.filter { it.id in chosen }.map { app.nameOf(it) }
     val who = if (names.isEmpty()) nobody else joined(names)
     val big = bigLetters()
     Row(Modifier.fillMaxWidth().tap(action = onTap).heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +277,7 @@ private fun BoxScope.WhoSheet(app: App, bill: Bill, title: String, nobody: Strin
     val columns = if (bigLetters()) 2 else 3
     Choice(nobody, chosen.isEmpty(), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { choose(null) }
     for (row in bill.people.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for (p in row) Choice(p.name, p.id in chosen, Modifier.weight(1f).heightIn(min = 48.dp), several = true) { choose(p.id) }
+        for (p in row) Choice(app.nameOf(p), p.id in chosen, Modifier.weight(1f).heightIn(min = 48.dp), several = true) { choose(p.id) }
         repeat(columns - row.size) { Box(Modifier.weight(1f)) }
     }
     MainButton(stringResource(Res.string.done)) { app.show(null) }

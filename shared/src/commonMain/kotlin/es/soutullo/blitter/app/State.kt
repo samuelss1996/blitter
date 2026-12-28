@@ -1,5 +1,6 @@
 package es.soutullo.blitter.app
 
+import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
@@ -80,7 +81,7 @@ sealed interface Message {
     data object Duplicated : Message
     data class BillsGone(val count: Int) : Message
     data class Restored(val count: Int) : Message
-    data class RecentGone(val name: String) : Message
+    data class RecentGone(val who: Known) : Message
     data object Rounded : Message
 }
 
@@ -123,7 +124,7 @@ data class State(
     val undo: Undo? = null,
 )
 
-/** Texts that end up inside a bill, in the language of the phone. Placeholders are `%s`. */
+/** Texts in the language of the phone. All but [me] end up inside the bills. Placeholders are `%s`. */
 data class Words(
     val me: String, val person: String, val product: String, val discount: String, val service: String, val tax: String,
     val billFrom: String, val copyOf: String, val percent: String,
