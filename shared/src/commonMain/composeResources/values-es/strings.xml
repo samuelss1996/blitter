@@ -132,7 +132,7 @@
     <string name="share_with_others_help">Cada cosa, entre quienes la compartían.</string>
     <string name="share_with_others_help_you">Cada cosa, entre quienes la compartían.</string>
     <string name="choose_payer">Elegir quién lo paga</string>
-    <string name="choose_payer_help">Los %1$s, una o varias personas.</string>
+    <string name="choose_payer_help">Los %1$s los repartes tú, a una persona o a varias.</string>
     <string name="copied_from">Copiado de %1$s</string>
     <string name="copied_from_you">Copiado de ti</string>
     <string name="copy_removed">Selección quitada</string>
