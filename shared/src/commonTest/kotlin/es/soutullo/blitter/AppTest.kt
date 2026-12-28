@@ -537,14 +537,14 @@ class AppTest {
         assertEquals(carme, (state.screen as Screen.Rest).leaving?.person)
         assertEquals(1_200, Split(bill).pending)
         assertEquals(4_950, Split(bill).whole.total)
-        // Going back, it is still pending.
+        // Going back, it is as if nothing had been touched.
+        val preview = beforeThis()
         back()
+        assertEquals(preview, state)
         assertEquals(Screen.Summary, state.screen)
-        assertEquals(1_200, Split(bill).pending)
-        assertEquals(Message.PersonGone(carme), state.undo?.message)
-        undo()
         assertEquals(before, bill)
         assertEquals(carme.id, state.expanded)
+        assertNull(state.undo)
         removeFromBill(carme.id); shareRest()
         assertEquals(0, Split(bill).pending)
         assertEquals(4_950, Split(bill).total)
@@ -595,11 +595,11 @@ class AppTest {
         paysFor(carme.id, brais.id); paysFor(carme.id, ana.id)
         back()
         assertTrue(state.screen is Screen.Rest)
-        // It is not lost by going back.
+        // Going back before sharing it, she is still in the bill.
         back()
         assertEquals(Screen.Summary, state.screen)
-        assertEquals(2_525, Split(bill).missing)
-        sharePending(); shareRest()
+        assertEquals(before, bill)
+        removeChoosing(carme.id); paysFor(carme.id, brais.id); paysFor(carme.id, ana.id); back(); shareRest()
         assertEquals(listOf(2_363L, 2_587), Split(bill).pays.values.toList())
         assertEquals(Own.Left(carme, 2, 1_262), Split(bill).own(brais.id).last())
         assertTrue(Split(bill).isComplete)

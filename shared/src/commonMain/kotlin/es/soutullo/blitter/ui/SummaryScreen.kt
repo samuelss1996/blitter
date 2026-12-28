@@ -263,31 +263,60 @@ private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> 
     }
 }
 
-/** What to do with what someone took. It only talks about money: there may be many products, shared with different people. */
+/**
+ * What to do with what someone took. It only talks about money: there may be many products, shared with different people. If they shared
+ * everything, both answers would show the same amount, so the usual one is a button.
+ */
 @Composable
 private fun BoxScope.RemoveSheet(app: App, person: Person) = Sheet(
     if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, app.nameOf(person)), { app.show(null) }, ticket = false,
 ) {
     val left = remember(app.state.bill, person.id) { app.leftBy(person.id) }
     val me = person.isMe
-    val all = app.money.text(left.all)
-    Say(stringResource(if (me) Res.string.remove_question_you else Res.string.remove_question, all), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
-    Column {
-        if (left.anyAlone) Way(
-            stringResource(if (me) Res.string.share_shared_you else Res.string.share_shared),
-            stringResource(if (me) Res.string.share_shared_help_you else Res.string.share_shared_help, app.money.text(left.shared), app.money.text(left.alone)),
-        ) { app.removeSharing(person.id) }
-        else Way(stringResource(Res.string.share_with_others), stringResource(if (me) Res.string.share_with_others_help_you else Res.string.share_with_others_help)) { app.removeSharing(person.id) }
-        Way(stringResource(Res.string.choose_payer), stringResource(Res.string.choose_payer_help, all)) { app.removeChoosing(person.id) }
+    val money = app.money
+    val yours = stringResource(Res.string.left_yours_line)
+    Say(stringResource(if (me) Res.string.remove_question_you else Res.string.remove_question, money.text(left.all)), Modifier.fillMaxWidth(), color = colors.faded, align = TextAlign.Center)
+    if (left.anyAlone) {
+        Column {
+            Way(
+                stringResource(if (me) Res.string.share_shared_you else Res.string.share_shared),
+                listOf(money.text(left.shared) to stringResource(Res.string.left_shared_line), money.text(left.alone) to yours),
+            ) { app.removeSharing(person.id) }
+            Way(stringResource(Res.string.choose_payers), listOf(money.text(left.all) to yours)) { app.removeChoosing(person.id) }
+        }
+        Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+    } else {
+        MainButton(stringResource(Res.string.share_among_sharers)) { app.removeSharing(person.id) }
+        Column {
+            Link(stringResource(Res.string.choose_payers), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.removeChoosing(person.id) }
+            Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
+        }
     }
-    Link(stringResource(Res.string.cancel), Modifier.fillMaxWidth(), 15.5f, align = Alignment.Center) { app.show(null) }
 }
 
-/** One of the answers, and what will happen with it. */
+/** One of the answers, and where each amount goes, with the amounts in a column. */
 @Composable
-private fun Way(name: String, help: String, action: () -> Unit) = Column(
-    Modifier.fillMaxWidth().tap(action = action).solidLine(colors.hairline, 1.dp).heightIn(min = 58.dp).padding(horizontal = 2.dp, vertical = 11.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-) { Say(name, size = 16.5f, weight = FontWeight.SemiBold); Say(help, size = 14f, color = colors.faded) }
+private fun Way(name: String, amounts: List<Pair<String, String>>, action: () -> Unit) = Column(
+    Modifier.fillMaxWidth().tap(action = action).solidLine(colors.hairline, 1.dp).heightIn(min = 58.dp).padding(horizontal = 2.dp, vertical = 11.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+) {
+    Say(name, size = 16.5f, weight = FontWeight.SemiBold)
+    Layout({ for ((amount, where) in amounts) { Say(amount, size = 14f, weight = FontWeight.SemiBold, lines = 1); Say(where, size = 14f, color = colors.faded) } }) { measurables, constraints ->
+        val gap = 10.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val numbers = measurables.filterIndexed { i, _ -> i % 2 == 0 }.map { it.measure(loose) }
+        val column = numbers.maxOf { it.width }
+        val texts = measurables.filterIndexed { i, _ -> i % 2 == 1 }.map { it.measure(loose.copy(maxWidth = (constraints.maxWidth - column - gap).coerceAtLeast(0))) }
+        val heights = numbers.zip(texts) { a, b -> maxOf(a.height, b.height) }
+        layout(constraints.maxWidth, heights.sum()) {
+            var y = 0
+            for (i in numbers.indices) {
+                numbers[i].place(column - numbers[i].width, y)
+                texts[i].place(column + gap, y)
+                y += heights[i]
+            }
+        }
+    }
+}
 
 fun sharesText(row: Own) = when {
     row is Own.Product && row.shares < row.of -> "${row.shares}/${row.of}"

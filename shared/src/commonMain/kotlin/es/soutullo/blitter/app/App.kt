@@ -831,6 +831,8 @@ class App(
                     else -> set(s.with(bill.copy(step = Step.NAMES)).at(Screen.Names))
                 }
                 is Screen.Rest -> when {
+                    // Removing someone is only done when what they left is shared: before that, it is as if «Remove» had not been touched.
+                    screen.leaving != null -> set(s.with(screen.leaving.before).at(Screen.Summary).copy(expanded = screen.leaving.person.id))
                     // What is left stays pending.
                     screen.fromBill -> set(s.summaryAfterRest())
                     s.resumed -> home()
