@@ -46,16 +46,7 @@ class Store(private val db: SQLiteConnection) {
         buildList { while (q.step()) runCatching { json.decodeFromString<Bill>(q.getText(0)) }.onSuccess { add(it) } }
     }
 
-    fun recents(): Recents = read<Recents>(RECENTS) ?: read<NamesOnly>(NAMES_ONLY)?.recents() ?: Recents()
-
-    private inline fun <reified T> read(name: String): T? = value(name)?.let { runCatching { json.decodeFromString<T>(it) }.getOrNull() }
-
-    /** How the trial versions of 3.0.0 saved the recents until the 28th of December of 2026, with the user as one more name. */
-    @Serializable
-    private class NamesOnly(val last: List<String> = emptyList(), val all: List<String> = emptyList(), val me: String? = null) {
-        fun recents() = Recents(last.known(), all.known())
-        private fun List<String>.known() = map { if (it.equals(me, ignoreCase = true)) Known.ME else Known(it) }
-    }
+    fun recents(): Recents = value(RECENTS)?.let { runCatching { json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
 
     fun save(bills: List<Bill>, deleted: Collection<Long> = emptyList(), recents: Recents? = null) = transaction {
         put(bills, "REPLACE")
@@ -92,5 +83,5 @@ class Store(private val db: SQLiteConnection) {
         try { work(); db.execSQL("COMMIT") } catch (e: Throwable) { db.execSQL("ROLLBACK"); throw e }
     }
 
-    private companion object { const val RECENTS = "known"; const val NAMES_ONLY = "recents"; const val IMPORTED = "imported" }
+    private companion object { const val RECENTS = "known"; const val IMPORTED = "imported" }
 }

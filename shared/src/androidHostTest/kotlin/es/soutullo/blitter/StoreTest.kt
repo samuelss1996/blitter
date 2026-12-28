@@ -89,15 +89,6 @@ class StoreTest {
         assertEquals(Recents(listOf(Known("Eva")), listOf(Known("Eva"), Known.ME)), Store(db).recents())
     }
 
-    /** As the trial versions of 3.0.0 saved them. */
-    @Test
-    fun recentsWithOnlyNames() {
-        val db = db()
-        Store(db)
-        db.execSQL("""INSERT INTO value VALUES ('recents', '{"last":["Yo","Eva"],"all":["Yo","Eva","Ana"],"me":"Yo"}')""")
-        assertEquals(Recents(listOf(Known.ME, Known("Eva")), listOf(Known.ME, Known("Eva"), Known("Ana"))), Store(db).recents())
-    }
-
     /** If the import failed the first time, what was made since then is not lost. */
     @Test
     fun aLateImportKeepsWhatIsNew() {
