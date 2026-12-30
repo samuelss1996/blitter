@@ -108,7 +108,15 @@ fun NamesScreen(app: App, platform: Platform) {
                     val id = adding ?: bill.nextId.also { if (text.isNotBlank()) adding = it }
                     app.typePerson(id, text)
                 },
-                onAdd = { if (new == null || app.nameOf(new).isBlank()) { focus.clearFocus(); app.addUnnamed() } else added() },
+                onAdd = {
+                    if (new == null || app.nameOf(new).isBlank()) {
+                        // Whoever was writing goes on where they were, or in this line if theirs is gone. Without a cursor, no keyboard comes.
+                        val was = current
+                        val writing = adder || was != null
+                        app.addUnnamed()
+                        if (writing) app.focusOn(was?.takeIf { id -> app.state.bill?.people?.any { it.id == id } == true }?.let { Focus.Name(it) } ?: Focus.NextPerson)
+                    } else added()
+                },
                 onNext = { if (new == null || app.nameOf(new).isBlank()) focus.clearFocus() else added() },
                 onFocus = { on -> adder = on; if (!on) added() },
             )
