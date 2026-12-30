@@ -4,7 +4,7 @@
     <string name="review_add_product">+ Add product</string>
     <string name="review_check">Check</string>
     <string name="review_to_charge">Make it a charge</string>
-    <string name="review_to_charge_means">Shared in proportion to each person\'s subtotal.</string>
+    <string name="review_to_charge_means">Shared in proportion to each person’s subtotal.</string>
     <string name="review_to_charge_loses">How it was split is lost.</string>
     <string name="review_to_product">Make it a product</string>
     <string name="review_to_product_means">You can choose who pays for it.</string>

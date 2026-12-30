@@ -728,6 +728,27 @@ class AppTest {
         assertEquals(setOf("Uno", "Dos", "Cuatro", "Cinco", "Tres"), state.bills.filter { it.id in state.selected!! }.map { it.name }.toSet())
     }
 
+    /** Leaving the selection, with its cross or with back, keeps what was searched. Back again leaves the search. */
+    @Test
+    fun leavingTheSelectionKeepsTheSearch() = with(app()) {
+        for (name in listOf("Uno", "Dos", "Tres")) { photo("$name | 1,00", "Total | 1,00"); renameBill(name); reviewDone(); togglePerson(Known("Ana")); finishLater() }
+        search(); search("tres")
+        val found = foundBills
+        select(found.single().id); leaveSelection()
+        assertNull(state.selected); assertEquals("tres", state.query); assertEquals(found, foundBills)
+        select(found.single().id); back()
+        assertNull(state.selected); assertEquals("tres", state.query); assertEquals(found, foundBills)
+        back()
+        assertNull(state.query); assertEquals(3, foundBills.size)
+        // By someone in it, the same.
+        search("ana"); select(state.bills.first().id); back()
+        assertEquals("ana", state.query); assertEquals(3, foundBills.size)
+        closeTop(); assertNull(state.query)
+        // Without a search, nothing changes.
+        select(state.bills.first().id); back()
+        assertNull(state.selected); assertNull(state.query); assertEquals(Screen.Home, state.screen)
+    }
+
     @Test
     fun theTrash() = with(app()) {
         finished(); finish()

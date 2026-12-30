@@ -157,6 +157,8 @@ class App(
     fun search() = set(state.copy(query = "", undo = null))
     fun search(text: String) = set(state.copy(query = text))
     fun closeTop() = set(state.copy(query = null, selected = null, undo = null))
+    /** Only the selection goes: what was being searched stays, and so does what it found. */
+    fun leaveSelection() = set(state.copy(selected = null, undo = null))
 
     /** The bills found by the search of the home screen, by their name or by someone in them, or all of them when not searching. */
     val foundBills: List<Bill>
@@ -864,7 +866,8 @@ class App(
         when {
             s.overlay is Overlay.NoTotal -> set(s.copy(overlay = null, waiting = null, waitingPhotos = emptyList()))
             s.overlay != null -> show(null)
-            s.selected != null || s.query != null -> closeTop()
+            s.selected != null -> leaveSelection()
+            s.query != null -> closeTop()
             else -> when (val screen = s.screen) {
                 Screen.Home -> {}
                 Screen.Settings -> home()

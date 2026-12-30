@@ -150,7 +150,7 @@ private fun HomeBar(app: App, bar: Bar, leaving: Boolean) = Row(
             LaunchedEffect(leaving) { if (leaving) focus.clearFocus() }
             Field(
                 s.query.orEmpty(), { app.search(it) }, letters.plain(18f, colors.ink, FontWeight.Medium), stringResource(Res.string.search_hint), Modifier.weight(1f).height(tall(48.dp, 24f)),
-                hint = stringResource(Res.string.search_hint), hintStyle = letters.plain(18f, colors.hint), action = ImeAction.Search, wanted = !leaving,
+                hint = stringResource(Res.string.search_hint), hintStyle = letters.plain(18f, colors.hint), action = ImeAction.Search, wanted = !leaving && s.query.isNullOrEmpty(),
             )
         }
         Bar.USUAL -> {
@@ -165,7 +165,7 @@ private fun HomeBar(app: App, bar: Bar, leaving: Boolean) = Row(
 @Composable
 fun RowScope.Selection(app: App) {
     val count = app.state.selected.orEmpty().size
-    IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.closeTop() }
+    IconButton(Icon.CLOSE, stringResource(Res.string.leave_selection), Modifier.padding(end = 4.dp)) { app.leaveSelection() }
     val chosen = pluralStringResource(Res.plurals.chosen, count, count)
     Say(if (bigLetters()) "$count" else chosen, Modifier.weight(1f).semantics { contentDescription = chosen; liveRegion = LiveRegionMode.Polite }, 16f, weight = FontWeight.SemiBold)
     if (app.listed.isNotEmpty()) Link(stringResource(if (app.allSelected) Res.string.select_none else Res.string.select_all), Modifier.padding(horizontal = 10.dp), 16f) { app.selectAll() }
