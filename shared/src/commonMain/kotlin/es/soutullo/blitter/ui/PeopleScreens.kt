@@ -1,9 +1,12 @@
 package es.soutullo.blitter.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -23,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,13 +57,21 @@ fun NamesScreen(app: App, platform: Platform) {
     val s = app.state
     val bill = s.bill ?: return
     val focus = LocalFocusManager.current
+    /** The line of the list that has the cursor. */
     var current by remember { mutableStateOf<Int?>(null) }
+    /** The line to add has the cursor. */
+    var adder by remember { mutableStateOf(false) }
+    /** Who is being written in the line to add. Written is already in the bill, but stays there until added or left. */
+    var adding by remember { mutableStateOf<Int?>(null) }
     val keyboard = platform.keyboardTakesRoom()
     // Leaving a line removes it if it is empty and tells apart the repeated names.
-    val left = current == null && s.focus == null
+    val left = current == null && !adder && s.focus == null
     LaunchedEffect(left, app) { if (left) app.tidyPeople() }
     val count = bill.people.count { app.nameOf(it).isNotBlank() }
-    val writing = bill.people.firstOrNull { it.id == current }?.let { app.nameOf(it).trim() }.orEmpty()
+    val new = adding?.let { id -> bill.people.firstOrNull { it.id == id } }
+    val writing = (if (adder) new else bill.people.firstOrNull { it.id == current })?.let { app.nameOf(it).trim() }.orEmpty()
+    // The same line goes on: once added, the next one is written there.
+    val added = { adding = null }
 
     Page(
         stringResource(Res.string.who_title),
@@ -67,7 +81,10 @@ fun NamesScreen(app: App, platform: Platform) {
         },
         footer = {
             Swapping(keyboard) { typing ->
-                if (typing) Suggestions(app, writing) { who -> current.let { if (it != null) app.completePerson(it, who) else app.togglePerson(who) } }
+                if (typing) Suggestions(app, writing) { who ->
+                    if (adder) { app.completePerson(adding ?: bill.nextId, who); added() }
+                    else current.let { if (it != null) app.completePerson(it, who) else app.togglePerson(who) }
+                }
                 else Footer(app) {
                     MainButton(if (count == 0) stringResource(Res.string.start) else pluralStringResource(Res.plurals.start_with, count, count), enabled = count > 0) { app.startPicking() }
                 }
@@ -75,61 +92,94 @@ fun NamesScreen(app: App, platform: Platform) {
         },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).dashedLine(colors.dash, top = true).padding(top = 2.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            NameList(bill.people, bill.nextId) { place, id, person, modifier ->
+            val listed = bill.people.filter { it.id != new?.id }
+            // In two columns, smaller, so that long names are still seen.
+            val size = if (listed.size > 5 && !bigLetters()) 25f else 30f
+            NameList(listed) { place, person, modifier ->
                 NameLine(
-                    app, place, person, first = place == bill.people.size, id = id, current = id != null && current == id, modifier = modifier,
-                    onFocus = { on -> if (on) current = id else if (current == id) current = null },
-                    onNext = { if (person == null || app.nameOf(person).isBlank()) focus.clearFocus() else app.focusOn(bill.people.getOrNull(place + 1)?.let { Focus.Name(it.id) } ?: Focus.NextPerson) },
+                    app, place, person, size, modifier,
+                    onFocus = { on -> if (on) current = person.id else if (current == person.id) current = null },
+                    onNext = { if (app.nameOf(person).isBlank()) focus.clearFocus() else app.focusOn(listed.getOrNull(place + 1)?.let { Focus.Name(it.id) } ?: Focus.NextPerson) },
                 )
             }
+            AddLine(
+                app, place = listed.size, person = new,
+                onText = { text ->
+                    val id = adding ?: bill.nextId.also { if (text.isNotBlank()) adding = it }
+                    app.typePerson(id, text)
+                },
+                onAdd = { if (new == null || app.nameOf(new).isBlank()) { focus.clearFocus(); app.addUnnamed() } else added() },
+                onNext = { if (new == null || app.nameOf(new).isBlank()) focus.clearFocus() else added() },
+                onFocus = { on -> adder = on; if (!on) added() },
+            )
             Folding(!keyboard, below = true) { Recent(app) }
             Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-/** Two columns of five lines, read downwards. From the eleventh on, below, without moving the others. With big letters, only one column. */
+/** One column that grows with each name and, from the sixth on, two, read across. With big letters, always one. */
 @Composable
-private fun NameList(people: List<Person>, nextId: Int, line: @Composable (Int, Int?, Person?, Modifier) -> Unit) {
-    val total = maxOf(10, people.size + 1)
-    val big = bigLetters()
-    val order = if (big) (0..people.size).toList() else (0 until 5).flatMap { listOf(it, it + 5) } + (10 until total)
+private fun NameList(people: List<Person>, line: @Composable (Int, Person, Modifier) -> Unit) {
+    val columns = if (people.size > 5 && !bigLetters()) 2 else 1
     Column(Modifier.growing().semantics { isTraversalGroup = true }) {
-        for (pair in order.chunked(if (big) 1 else 2)) key(pair.first()) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
-                for (place in pair) {
-                    val person = people.getOrNull(place)
-                    val id = person?.id ?: nextId.takeIf { place == people.size }
-                    key(id ?: -place) { line(place, id, person, Modifier.weight(1f)) }
-                }
-                if (pair.size == 1 && !big) Spacer(Modifier.weight(1f))
+        for (row in people.indices.chunked(columns)) key(people[row.first()].id) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+                for (place in row) key(people[place].id) { line(place, people[place], Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+/** Someone already in the list: their name can still be written over, and they can be removed. */
 @Composable
-private fun NameLine(
-    app: App, place: Int, person: Person?, first: Boolean, id: Int?, current: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onNext: () -> Unit,
-) {
+private fun NameLine(app: App, place: Int, person: Person, size: Float, modifier: Modifier, onFocus: (Boolean) -> Unit, onNext: () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    val name = app.nameOf(person)
     val label = stringResource(Res.string.person_number, place + 1)
     Row(
-        modifier.height(tall(46.dp, 34f)).then(if (current) Modifier.solidLine(colors.pen) else Modifier.dashedLine(colors.lightDash))
-            // Screen readers go from one person to the next, and not through the empty lines.
-            .then(if (id == null) Modifier.clearAndSetSemantics { }.tap { app.focusOn(Focus.NextPerson) } else Modifier.semantics { isTraversalGroup = true; traversalIndex = place.toFloat() }),
+        modifier.height(tall(46.dp, 34f)).then(if (on) Modifier.solidLine(colors.pen) else Modifier.solidLine(colors.hairline, 1.dp))
+            .semantics { isTraversalGroup = true; traversalIndex = place.toFloat() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Printed("${place + 1}", Modifier.width(grown(22.dp)).clearAndSetSemantics { }, 12f, colors.faded, align = TextAlign.End, lines = 1)
+        Printed("${place + 1}", Modifier.width(grown(20.dp)).clearAndSetSemantics { }, 12f, colors.faded, align = TextAlign.End, lines = 1)
         Spacer(Modifier.width(8.dp))
-        if (id != null) {
-            val letters = LocalLetters.current
+        val letters = LocalLetters.current
+        Field(
+            name, { app.typePerson(person.id, it) }, letters.written(size, colors.pen, 34f), label, Modifier.weight(1f).height(tall(44.dp, 34f)),
+            capital = KeyboardCapitalization.Words, onAction = onNext, wanted = app.state.focus == Focus.Name(person.id), onWanted = app::focused,
+            onFocus = { on = it; onFocus(it) },
+        )
+        val remove = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, name.trim().ifEmpty { label })
+        IconButton(Icon.CLOSE, remove, Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(person.id) }
+    }
+}
+
+/**
+ * The only empty line, always below the list, to add someone. What is written already counts, as in the other lines. Its button adds
+ * without a name while it is empty, and adds what is written otherwise, and the next name is written in the same line.
+ */
+@Composable
+private fun AddLine(app: App, place: Int, person: Person?, onText: (String) -> Unit, onAdd: () -> Unit, onNext: () -> Unit, onFocus: (Boolean) -> Unit) {
+    val text = person?.let { app.nameOf(it) }.orEmpty()
+    val empty = text.isBlank()
+    val letters = LocalLetters.current
+    val big = bigLetters()
+    val button = @Composable { Link(stringResource(if (empty) Res.string.unnamed else Res.string.add), Modifier.padding(start = 8.dp).widthIn(max = 170.dp), action = onAdd) }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Row(Modifier.fillMaxWidth().height(tall(48.dp, 34f)).solidLine(colors.pen), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(grown(20.dp)), Alignment.CenterEnd) { Drawing(Icon.PENCIL, size = 18.dp, color = colors.pen) }
+            Spacer(Modifier.width(8.dp))
             Field(
-                person?.let { app.nameOf(it) }.orEmpty(), { app.typePerson(id, it) }, letters.written(30f, colors.pen, 34f), label, Modifier.weight(1f).height(tall(44.dp, 34f)),
-                hint = if (first) stringResource(Res.string.name) else "", hintStyle = letters.written(24f, colors.hint), capital = KeyboardCapitalization.Words,
-                onAction = onNext, wanted = app.state.focus.let { it == Focus.Name(id) || first && it == Focus.NextPerson }, onWanted = app::focused, onFocus = onFocus,
+                text, onText, letters.written(30f, colors.pen, 34f), stringResource(Res.string.person_number, place + 1), Modifier.weight(1f).height(tall(46.dp, 34f)),
+                hint = stringResource(Res.string.name), hintStyle = letters.written(24f, colors.hint), capital = KeyboardCapitalization.Words,
+                onAction = onNext, wanted = app.state.focus == Focus.NextPerson, onWanted = app::focused, onFocus = onFocus,
             )
-            Beside(current && person != null) { IconButton(Icon.CLOSE, stringResource(Res.string.remove_name), Modifier.width(38.dp), colors.faded, 18.dp) { app.removePerson(id) } }
+            if (!big) button()
         }
+        // With big letters, the field would have no room beside it.
+        if (big) Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) { button() }
     }
 }
 
@@ -159,12 +209,33 @@ private fun Recent(app: App) = Column(Modifier.growing()) {
         Heading(stringResource(Res.string.last_time)) {
             Link(stringResource(if (app.allFromLastTime) Res.string.remove_all else Res.string.add_all)) { app.toggleLastTime() }
         }
-        NameGrid(app, last) { app.togglePerson(it) }
+        Chips(app, last) { app.togglePerson(it) }
     }
-    Heading(if (others.isEmpty()) "" else stringResource(if (last.isEmpty()) Res.string.recents else Res.string.other_recents)) {
-        Link(stringResource(Res.string.unnamed)) { app.addUnnamed() }
+    if (others.isNotEmpty()) {
+        Heading(stringResource(if (last.isEmpty()) Res.string.recents else Res.string.other_recents)) { Spacer(Modifier.height(48.dp)) }
+        Chips(app, others) { app.togglePerson(it) }
     }
-    NameGrid(app, others) { app.togglePerson(it) }
+}
+
+/** Recent names to put or take away. The ones in the bill are marked and stay in their place. A long press forgets one. */
+@Composable
+private fun Chips(app: App, names: List<Known>, pick: (Known) -> Unit) {
+    val forget = stringResource(Res.string.forget)
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (n in names) {
+            val on = app.find(app.nameOf(n)) != null
+            Row(
+                Modifier.widthIn(max = 240.dp).tap(role = Role.Checkbox, longLabel = forget, onLong = { app.forget(n) }) { pick(n) }
+                    .semantics { toggleableState = ToggleableState(on) }
+                    .background(if (on) colors.editing else Color.Transparent, Soft).border(1.5.dp, if (on) colors.pen else colors.lightDash, Soft)
+                    .heightIn(min = 44.dp).padding(start = if (on) 8.dp else 12.dp, end = 12.dp),
+                Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+            ) {
+                if (on) Tick(Modifier.size(18.dp))
+                Printed(app.nameOf(n), size = 16.5f, color = if (on) colors.pen else colors.ink, lines = 1)
+            }
+        }
+    }
 }
 
 @Composable

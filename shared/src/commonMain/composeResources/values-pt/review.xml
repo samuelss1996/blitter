@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_hint">Toque num nome ou num preço para corrigi-lo.</string>
+    <string name="review_add_product">+ Adicionar produto</string>
+    <string name="review_check">Revisar</string>
+    <string name="review_to_charge">Passar a encargo</string>
+    <string name="review_to_charge_means">É dividido na proporção do subtotal de cada pessoa.</string>
+    <string name="review_to_charge_loses">A divisão atual é perdida.</string>
+    <string name="review_to_product">Passar a produto</string>
+    <string name="review_to_product_means">Você poderá escolher quem paga.</string>
+    <string name="review_bill_down">A conta cai para %1$s.</string>
+    <string name="review_bill_up">A conta sobe para %1$s.</string>
+    <string name="review_bill_same">A conta não muda.</string>
+    <string name="review_product_deleted">Produto excluído</string>
+    <string name="review_charge_deleted">Encargo excluído</string>
+    <string name="review_product_to_charge">Produto passado a encargo</string>
+    <string name="review_recover_title">A conta precisa de um produto</string>
+    <string name="review_recover_text">Você pode recuperar o último com a divisão dele ou continuar editando.</string>
+    <string name="review_recover">Recuperar e voltar</string>
+</resources>

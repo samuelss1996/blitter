@@ -66,6 +66,7 @@ import es.soutullo.blitter.model.Own
 import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.model.Split
 import es.soutullo.blitter.model.percentText
+import es.soutullo.blitter.model.toSplit
 import es.soutullo.blitter.res.*
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -82,7 +83,9 @@ fun SummaryScreen(app: App, platform: Platform) {
     val split = remember(bill) { Split(bill) }
     // The bill costs the same even if something has no one yet.
     val whole = split.whole
-    val share = rememberSharing(app, platform)
+    val sharing = rememberSharing(app, platform)
+    // Nothing is shared while something is still to be split: the button takes there instead.
+    val share: (Int?) -> Unit = { if (split.toSplit == null) sharing(it) }
     Page(
         stringResource(Res.string.bill_title),
         background = colors.desk,
@@ -94,7 +97,8 @@ fun SummaryScreen(app: App, platform: Platform) {
         },
         footer = {
             Footer(app, line = false) {
-                if (split.pending > 0) MainButton(stringResource(Res.string.amount_pending, money.text(split.missing))) { app.sharePending() }
+                val left = split.toSplit
+                if (left != null) MainButton(stringResource(Res.string.amount_pending, money.text(left))) { app.sharePending() }
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s.opened) MainButton(stringResource(Res.string.share)) { share(null) }
                     else {
@@ -120,11 +124,13 @@ fun SummaryScreen(app: App, platform: Platform) {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).dashedLine(colors.dash, top = true).padding(top = 8.dp)) {
                 Total(stringResource(Res.string.subtotal), money.text(whole.subtotal))
                 for ((charge, amount) in whole.charges) Total(app.label(charge), money.text(amount))
-                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Written by hand, with a pencil: it is the only amount here that can be changed.
+                Row(Modifier.fillMaxWidth().tap { app.show(Overlay.Tip) }.heightIn(min = 44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     val any = whole.tip > 0
                     Printed(if (any) app.tipName(bill) else stringResource(Res.string.tip), Modifier.weight(1f))
                     if (any) Written(money.text(whole.tip), size = 27f)
-                    else { Say(stringResource(Res.string.add), color = colors.pen, weight = FontWeight.SemiBold); Drawing(Icon.DOWN, size = 18.dp, color = colors.pen) }
+                    else Say(stringResource(Res.string.add), color = colors.pen, weight = FontWeight.SemiBold)
+                    Drawing(Icon.PENCIL, size = 18.dp, color = colors.pen)
                 }
             }
         }
@@ -251,7 +257,8 @@ private fun PersonPart(app: App, split: Split, person: Person, nameOf: (Own) -> 
             }
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Link(stringResource(Res.string.correct), Modifier.padding(end = 10.dp)) { app.correct(id) }
-                Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
+                // Like the whole bill: not while something is still to be split, because their part would change.
+                if (split.toSplit == null) Link(stringResource(if (person.isMe) Res.string.share_own_you else Res.string.share_own), action = share)
                 if (app.state.bill?.people.orEmpty().size > 1) {
                     val whole = if (person.isMe) stringResource(Res.string.remove_you) else stringResource(Res.string.remove_person, app.nameOf(person))
                     // Far from the others, so it is not touched by mistake.

@@ -54,6 +54,8 @@ data class Line(
     val kindByHand: Boolean = false,
 ) {
     val isBlank get() = name.isNullOrBlank() && amount == 0L
+    /** What stays a product when the review is tidied: not empty, and not a discount. */
+    val isProduct get() = !isBlank && amount >= 0
     val taken get() = everyone || shares.isNotEmpty()
 }
 
@@ -111,6 +113,10 @@ data class Bill(
 ) {
     val productsTotal get() = lines.sumOf { it.amount }
     val isEmpty get() = lines.isEmpty() && charges.isEmpty()
+    /** Something would still be a product after tidying the review. */
+    val hasProducts get() = lines.any { it.isProduct }
+    /** Some product has a price: not only one being written. */
+    val hasPrices get() = lines.any { it.amount > 0 }
 
     /** Nothing in it, or only what was read: nothing of what the user did would be lost with it. */
     val isUntouched get() = isEmpty || source == Source.PHOTO && people.all { it.isMe } && lines.none { it.everyone || it.shares.isNotEmpty() } && lines.none { it.nameByHand || it.amountByHand || it.kindByHand } && charges.none { it.nameByHand || it.amountByHand || it.kindByHand }

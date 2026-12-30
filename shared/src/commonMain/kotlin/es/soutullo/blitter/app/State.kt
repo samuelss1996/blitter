@@ -4,6 +4,7 @@ import es.soutullo.blitter.data.Known
 import es.soutullo.blitter.data.Recents
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.ChargeKind
+import es.soutullo.blitter.model.Line
 import es.soutullo.blitter.model.Person
 import es.soutullo.blitter.receipt.Receipt
 
@@ -63,6 +64,8 @@ sealed interface Overlay {
     data object DeleteChosen : Overlay
     /** There is no mail app. */
     data object NoMail : Overlay
+    /** Going back from correcting a finished bill left without products: take back the last one, with its shares, or go on. */
+    data object RecoverLastProduct : Overlay
 }
 
 enum class Theme { SYSTEM, LIGHT, DARK }
@@ -72,7 +75,11 @@ data class Settings(val defaultTip: Int = 0, val theme: Theme = Theme.SYSTEM, va
 
 /** Messages that can be undone. */
 sealed interface Message {
-    data class LineGone(val name: String) : Message
+    /** Not used by the app any more: what was read can be long or wrong, so the messages do not say it. */
+    data object ProductDeleted : Message
+    data object ChargeDeleted : Message
+    /** A product that was shared became a charge, and how it was shared was lost. */
+    data object ProductToCharge : Message
     data class PersonGone(val person: Person) : Message
     data class Copied(val from: Person) : Message
     data object CopyRemoved : Message
@@ -120,6 +127,13 @@ data class State(
     val waitingPhotos: List<String> = emptyList(),
     /** How people were before writing over their names, by id. */
     val renaming: Map<Int, Person> = emptyMap(),
+    /**
+     * Correcting a finished bill: the last saved product that stopped being one, as it was, for [App.recoverLastProduct]. Only in
+     * memory: the disk keeps the last version with prices.
+     */
+    val lastProduct: Line? = null,
+    /** The line that is only being erased, letter by letter, as it was before: emptying it takes back the whole one. */
+    val erasing: Line? = null,
     val focus: Focus? = null,
     val undo: Undo? = null,
 )
