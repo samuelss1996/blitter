@@ -27,8 +27,8 @@
 
     <!-- Home -->
     <string name="search">Search</string>
-    <string name="search_hint">Search bills</string>
-    <string name="search_none">No bill has that name</string>
+    <string name="search_hint">Bill or person</string>
+    <string name="search_none">No bill or person matches</string>
     <string name="settings">Settings</string>
     <string name="new_bill">New bill</string>
     <string name="first_title">No bills yet</string>
@@ -90,9 +90,6 @@
     <string name="amount_over">%1$s too much</string>
     <string name="split">Split</string>
     <string name="split_anyway">Split it as is</string>
-    <string name="line_gone">%1$s removed</string>
-    <string name="not_a_product">This is not a product</string>
-    <string name="is_a_product">This is a product</string>
 
     <!-- Names -->
     <string name="who_title">Who is here?</string>
@@ -101,10 +98,10 @@
     <string name="remove_name">Remove</string>
     <string name="last_time">Last time</string>
     <string name="add_all">Add them all</string>
-    <string name="remove_all">Remove them all</string>
+    <string name="remove_all">Remove this group</string>
     <string name="other_recents">Other recents</string>
     <string name="recents">Recents</string>
-    <string name="unnamed">+ No name</string>
+    <string name="unnamed">Add without a name</string>
     <string name="start">Start</string>
     <string name="person_gone">%1$s is out of the bill</string>
     <string name="you_gone">You are out of the bill</string>
@@ -153,8 +150,7 @@
     <!-- What is left -->
     <string name="last_step">Last step</string>
     <string name="rest_title">This is left</string>
-    <string name="rest_help">If something belongs to someone, tap it.</string>
-    <string name="rest_help_gone">Tap it to choose who pays.</string>
+    <string name="rest_amount">%1$s still to split</string>
     <string name="share_all">Split between everyone</string>
     <string name="share_all_others">Split between the others</string>
     <string name="whose">Whose is it? %1$s</string>

@@ -44,6 +44,7 @@ import es.soutullo.blitter.app.Screen
 import es.soutullo.blitter.model.Bill
 import es.soutullo.blitter.model.Line
 import es.soutullo.blitter.model.Split
+import es.soutullo.blitter.model.toSplit
 import es.soutullo.blitter.res.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -223,7 +224,8 @@ fun RestScreen(app: App) {
             val leaving = (app.state.screen as? Screen.Rest)?.leaving?.person
             TopBar(app, if (leaving == null) stringResource(Res.string.last_step) else app.outOfTheBill(leaving))
             Title(title, Modifier.padding(bottom = 0.dp))
-            Say(stringResource(if (pending.isEmpty() && gone.isNotEmpty()) Res.string.rest_help_gone else Res.string.rest_help), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 14.5f, colors.faded, align = TextAlign.Center)
+            // How much, and nothing else: what each line does is said by the line.
+            split.toSplit?.let { Say(stringResource(Res.string.rest_amount, app.money.text(it)), Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), 17f, weight = FontWeight.SemiBold, align = TextAlign.Center) }
         },
         footer = {
             val chosen = pending.any { !it.rest.isNullOrEmpty() } || gone.any { it.payers.isNotEmpty() }

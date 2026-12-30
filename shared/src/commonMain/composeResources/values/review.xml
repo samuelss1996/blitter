@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_hint">Tap a name or a price to correct it.</string>
+    <string name="review_add_product">+ Add product</string>
+    <string name="review_check">Check</string>
+    <string name="review_to_charge">Make it a charge</string>
+    <string name="review_to_charge_means">Shared in proportion to each person\'s subtotal.</string>
+    <string name="review_to_charge_loses">How it was split is lost.</string>
+    <string name="review_to_product">Make it a product</string>
+    <string name="review_to_product_means">You can choose who pays for it.</string>
+    <string name="review_bill_down">The bill goes down to %1$s.</string>
+    <string name="review_bill_up">The bill goes up to %1$s.</string>
+    <string name="review_bill_same">The bill stays the same.</string>
+    <string name="review_product_deleted">Product deleted</string>
+    <string name="review_charge_deleted">Charge deleted</string>
+    <string name="review_product_to_charge">Product made a charge</string>
+    <string name="review_recover_title">The bill needs a product</string>
+    <string name="review_recover_text">You can restore the last one, split as it was, or keep editing.</string>
+    <string name="review_recover">Restore and go back</string>
+</resources>

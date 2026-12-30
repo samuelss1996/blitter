@@ -101,20 +101,46 @@ class App(
     fun productOf(line: Line) = nameOf(line).replace(QUANTITY, "")
     fun nameOf(charge: Charge) = charge.name ?: words.of(charge.kind)
 
-    /** Puts [bill] as the open one, and in the list once it has something. */
-    private fun State.with(bill: Bill): State {
-        val listed = bills.any { it.id == bill.id }
+    /** Puts [bill] as the open one, and in the list once it has something. [erasing]: as in [State.erasing], only while writing. */
+    private fun State.with(bill: Bill, erasing: Line? = null): State {
+        val listed = bills.firstOrNull { it.id == bill.id }
         return copy(
             bill = bill,
             bills = when {
-                listed -> bills.map { if (it.id == bill.id) bill else it }
+                listed != null -> if (keepsLast(listed, bill)) bills else bills.map { if (it.id == bill.id) bill else it }
                 bill.isEmpty -> bills
                 else -> (bills + bill).sortedByDescending { it.date }
             },
+            lastProduct = lastProductIn(bill, erasing),
+            erasing = erasing,
         )
     }
 
-    private fun State.at(screen: Screen) = copy(screen = screen, overlay = null, resumed = false, focus = null, undo = null)
+    /** What [State.lastProduct] is once the open bill becomes [next]. Only one: what was taken away before does not come back. */
+    private fun State.lastProductIn(next: Bill, erasing: Line?): Line? {
+        val old = bill?.takeIf { it.id == next.id && (screen as? Screen.Review)?.amending == true } ?: return null
+        val saved = bills.firstOrNull { it.id == old.id }?.lines.orEmpty()
+        // One written meanwhile, and never saved, does not take the place of the one that was.
+        val gone = old.lines.lastOrNull { l -> l.isProduct && next.line(l.id)?.isProduct != true && saved.any { it.id == l.id } } ?: return lastProduct
+        return erasing?.takeIf { it.id == gone.id && it.isProduct } ?: gone
+    }
+
+    /**
+     * Correcting a finished bill, its products can be taken away for a moment to write others: while there is less than [listed] had,
+     * that is what is kept, also on the disk. Leaving the review puts the open one again with [backToBill].
+     */
+    private fun State.keepsLast(listed: Bill, bill: Bill) = (screen as? Screen.Review)?.amending == true && bill.worth < listed.worth
+
+    /** Products with a price, then products being written, then nothing. */
+    private val Bill.worth get() = if (hasPrices) 2 else if (hasProducts) 1 else 0
+
+    /** From correcting a finished bill to the bill, that is kept as it is now. */
+    private fun State.backToBill() = at(Screen.Summary).let { it.with(checkNotNull(it.bill)) }
+
+    /** What [recoverLastProduct] would take back. */
+    private fun State.toRecover(): Line? = lastProduct?.takeIf { (screen as? Screen.Review)?.amending == true && bill?.hasProducts == false }
+
+    private fun State.at(screen: Screen) = copy(screen = screen, overlay = null, resumed = false, focus = null, undo = null, lastProduct = null, erasing = null)
     private fun State.saying(message: Message, before: State = state) = copy(undo = Undo(message, before.copy(undo = null, focus = null)))
 
     /** Changes the open bill without moving. */
@@ -132,8 +158,9 @@ class App(
     fun search(text: String) = set(state.copy(query = text))
     fun closeTop() = set(state.copy(query = null, selected = null, undo = null))
 
+    /** The bills found by the search of the home screen, by their name or by someone in them, or all of them when not searching. */
     val foundBills: List<Bill>
-        get() = state.query?.let { plain(it) }?.takeIf { it.isNotBlank() }?.let { q -> state.bills.filter { q.trim() in plain(nameOf(it)) } } ?: state.bills
+        get() = state.query?.takeIf { it.isNotBlank() }?.let { q -> state.bills.filter { finds(it, q) } } ?: state.bills
 
     /** The bills that can be chosen in this screen. */
     val listed get() = if (state.screen == Screen.Trash) state.trash else foundBills
@@ -187,7 +214,7 @@ class App(
     }
 
     /** A bill left without anything is not kept. */
-    private fun home(from: State = state) = set(from.at(Screen.Home).copy(bills = from.bills.filter { it.id != from.bill?.id || !from.bill.isEmpty }, bill = null, opened = false, expanded = null, waiting = null, waitingPhotos = emptyList()))
+    private fun home(from: State = state) = set(from.at(Screen.Home).copy(bills = from.bills.filter { it.id != from.bill?.id || !it.isEmpty }, bill = null, opened = false, expanded = null, waiting = null, waitingPhotos = emptyList()))
 
     /** After a few bills, and only once, asks for a review. */
     fun finish() {
@@ -330,26 +357,31 @@ class App(
 
     fun renameBill(name: String) = if (name == nameOf(bill)) Unit else edit { it.copy(name = name.take(60)) }
 
-    private fun editLine(id: Int, change: (Line) -> Line) = edit { b ->
+    /** [erases]: the change only takes away from what the line says. */
+    private fun editLine(id: Int, erases: (Line) -> Boolean, change: (Line) -> Line) {
+        val b = bill
+        val old = b.line(id)
+        // Until something else is done, it is still the line from before starting to erase it.
+        val erasing = old?.takeIf(erases)?.let { o -> state.erasing?.takeIf { it.id == id } ?: o }
         // The empty line at the end becomes a product with the first letter.
-        val with = if (b.line(id) == null) b.copy(lines = b.lines + Line(id, "", nameByHand = true, amountByHand = true), nextId = maxOf(b.nextId, id + 1)) else b
-        with.edit(id, change).recalculated()
+        val with = if (old == null) b.copy(lines = b.lines + Line(id, "", nameByHand = true, amountByHand = true), nextId = maxOf(b.nextId, id + 1)) else b
+        set(state.with(with.edit(id, change).recalculated(), erasing).copy(undo = null, focus = null))
     }
 
     fun nameLine(id: Int, name: String) {
         if (bill.line(id)?.let(::nameOf) == name || bill.line(id) == null && name.isBlank()) return
-        editLine(id) { it.copy(name = name.take(80), nameByHand = true) }
+        editLine(id, { nameOf(it).let { was -> name.length < was.length && was.startsWith(name) } }) { it.copy(name = name.take(80), nameByHand = true) }
     }
 
     fun amountLine(id: Int, text: String) {
         val amount = money.parse(text)
         if (bill.line(id)?.amount == amount || bill.line(id) == null && text.isBlank()) return
-        editLine(id) { it.copy(amount = amount, amountByHand = true, amountDoubt = false) }
+        editLine(id, { amount in 0 until it.amount }) { it.copy(amount = amount, amountByHand = true, amountDoubt = false) }
     }
 
     fun deleteLine(id: Int) {
         val line = bill.line(id) ?: return
-        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.LineGone(nameOf(line).ifBlank { words.product })))
+        set(tidied(state.with(bill.copy(lines = bill.lines - line).recalculated())).copy(focus = null).saying(Message.ProductDeleted))
     }
 
     fun addCharge(kind: ChargeKind) {
@@ -380,15 +412,19 @@ class App(
 
     fun deleteCharge(id: Int) {
         val charge = bill.charges.firstOrNull { it.id == id } ?: return
-        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.LineGone(label(charge).ifBlank { words.of(charge.kind) })))
+        set(tidied(state.with(bill.copy(charges = bill.charges - charge))).copy(focus = null).saying(Message.ChargeDeleted))
     }
 
-    /** Something that nobody takes, like the delivery: it is shared in proportion. It keeps its place in the photo, and what was marked is lost. */
+    /**
+     * Something that nobody takes, like the delivery: it is shared in proportion. It keeps its place in the photo, and what was marked
+     * is lost. Only then it can be undone: if not, it is changed back in the line itself.
+     */
     fun notAProduct(id: Int) {
         val line = bill.line(id) ?: return
         val kind = ReceiptParser(money.digits).kindOf(nameOf(line), line.amount)
         val charge = Charge(id, line.name, line.amount, kind = kind, nameByHand = line.nameByHand, amountByHand = line.amountByHand, area = line.area, kindByHand = true)
-        set(tidied(state.with(bill.copy(lines = bill.lines - line, charges = bill.charges + charge).recalculated())).copy(focus = null, undo = null))
+        val next = tidied(state.with(bill.copy(lines = bill.lines - line, charges = bill.charges + charge).recalculated())).copy(focus = null, undo = null)
+        set(if (line.taken || line.rest != null) next.saying(Message.ProductToCharge) else next)
     }
 
     /** A product that looked like something else, or something to share in another way. */
@@ -426,18 +462,35 @@ class App(
         if (from == Screen.Settings) return settings(state.settings.copy(currency = code), back)
         if (code == null || code == bill.currency) return set(back)
         val (old, new) = money to moneyOf(code)
-        val next = bill.inCurrency(code, old.changedTo(new))
-        val lost = next.inCurrency(bill.currency, new.changedTo(old)) != bill
-        set(back.with(next).let { if (lost) it.saying(Message.Rounded, back) else it })
+        val (change, changeBack) = old.changedTo(new) to new.changedTo(old)
+        val next = bill.inCurrency(code, change)
+        val last = state.lastProduct
+        // Without products, it is also said if the one that can be taken back is rounded.
+        val lost = next.inCurrency(bill.currency, changeBack) != bill || last != null && !bill.hasProducts && changeBack(change(last.amount)) != last.amount
+        set(back.with(next).copy(lastProduct = last?.let { it.copy(amount = change(it.amount)) }).let { if (lost) it.saying(Message.Rounded, back) else it })
     }
 
     /** When no field has the cursor. */
-    fun tidyReview() { if (state.screen is Screen.Review || state.screen == Screen.Summary) set(tidied(state)) }
+    fun tidyReview() { if (state.screen is Screen.Review || state.screen == Screen.Summary) set(tidied(state).copy(erasing = null)) }
 
     /** The price to look at when the sum is not right: the doubtful one or, if there is none, the total read. */
     fun goToDoubt() {
         val doubt = bill.lines.firstOrNull { it.amountDoubt }
         state = state.copy(focus = doubt?.let { Focus.Amount(it.id) } ?: Focus.ReadTotal, undo = null)
+    }
+
+    /**
+     * Correcting a finished bill that was left without products: takes back only the last one, as it was before taking it away, with
+     * how it was shared, and goes to the bill. What was changed meanwhile, like the charges or the currency, stays.
+     */
+    fun recoverLastProduct() {
+        if ((state.screen as? Screen.Review)?.amending != true) return
+        val now = tidied(state.copy(overlay = null, focus = null, undo = null))
+        val b = checkNotNull(now.bill)
+        val line = now.toRecover() ?: return set(now.backToBill())
+        // If it became a discount or a charge, it is that product again.
+        val next = b.copy(lines = b.lines + line, charges = b.charges.filter { it.id != line.id }, nextId = maxOf(b.nextId, line.id + 1)).recalculated()
+        set(tidied(now.with(next)).backToBill())
     }
 
     fun goToLine(id: Int) { state = state.copy(overlay = null, focus = Focus.Amount(id)) }
@@ -446,7 +499,7 @@ class App(
         val tidy = tidied(state)
         val b = checkNotNull(tidy.bill)
         if (b.lines.isEmpty()) return set(tidy)
-        if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.at(Screen.Summary))
+        if ((state.screen as? Screen.Review)?.amending == true) return set(tidy.backToBill())
         val tip = if (b.tip.chosen) b.tip else if (b.hasService) Tip() else Tip(state.settings.defaultTip)
         // The user is almost always one of them.
         val named = if (b.people.isEmpty()) b.adding(Known.ME) else b
@@ -819,7 +872,13 @@ class App(
                 is Screen.Currency -> set(s.copy(screen = screen.from))
                 is Screen.Camera -> if (screen.rest) set(s.at(Screen.Camera()).copy(overlay = Overlay.NoTotal)) else leaveCamera()
                 is Screen.Review -> tidied(s).let { t ->
-                    if (screen.amending) { if (t.bill!!.lines.isEmpty()) set(t) else set(t.at(Screen.Summary)) }
+                    if (screen.amending) when {
+                        t.bill!!.lines.isNotEmpty() -> set(t.backToBill())
+                        // Asked even if the message to undo is gone.
+                        t.toRecover() != null -> set(t.copy(overlay = Overlay.RecoverLastProduct, focus = null, undo = null))
+                        // Already without products before correcting it: nothing would be lost.
+                        else -> set(t.backToBill())
+                    }
                     else if (s.resumed) home(t)
                     else set(t.at(Screen.Camera()))
                 }

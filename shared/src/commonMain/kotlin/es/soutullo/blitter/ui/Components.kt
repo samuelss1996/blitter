@@ -53,6 +53,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -241,16 +247,22 @@ private fun Modifier.marksButtonTop() = layout { measurable, constraints ->
     layout(it.width, it.height, mapOf(ButtonTop to 0)) { it.place(0, 0) }
 }
 
-/** The bottom of a receipt page, with the undo message right over the buttons or, without them, over it all. */
+/**
+ * The bottom of a receipt page, with the undo message right over the buttons or, without them, over it all. [undoAbove]: the message
+ * has its own room above it all instead, so it covers nothing and what scrolls above is what gets smaller.
+ */
 @Composable
-fun Footer(app: App, line: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Layout(
+fun Footer(app: App, line: Boolean = true, undoAbove: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Layout(
     {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp).then(if (line) Modifier.dashedLine(colors.dash, top = true) else Modifier)
                 .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp), content = content,
-        )
-        UndoBar(app)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (undoAbove) UndoBar(app, Modifier.padding(bottom = 4.dp), folds = true)
+            content()
+        }
+        if (!undoAbove) UndoBar(app)
     }, Modifier.fillMaxWidth(),
 ) { measurables, constraints ->
     val footer = measurables[0].measure(constraints)
@@ -272,9 +284,9 @@ private const val GONE_AT = 0.7f
 
 private enum class Dragged { LEFT, NO, RIGHT }
 
-/** It leaves after a while, or when it is dragged to a side. */
+/** It leaves after a while, or when it is dragged to a side. If it [folds], it is among other things, and opens and closes its room. */
 @Composable
-fun UndoBar(app: App, modifier: Modifier = Modifier) {
+fun UndoBar(app: App, modifier: Modifier = Modifier, folds: Boolean = false) {
     val now = app.state.undo
     val undo = whileOn(now != null, now)
     // A new one for each message, always in its place.
@@ -285,7 +297,7 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
     val time = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(UNDO_TIME, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_TIME
     LaunchedEffect(now, held, time) { if (now != null && !held && !app.still) { delay(time); app.forgetUndo(now) } }
     LaunchedEffect(drag.settledValue) { if (drag.settledValue != Dragged.NO && now != null) app.forgetUndo(now) }
-    Fading(now != null, modifier) {
+    val bar = @Composable {
         if (undo != null) Row(
             Modifier.onSizeChanged { size ->
                 val way = size.width * GONE_AT
@@ -294,7 +306,7 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
                 translationX = drag.offset.takeIf { !it.isNaN() } ?: 0f
                 alpha = 1 - (abs(translationX) / (size.width * GONE_AT)).coerceIn(0f, 1f)
             }.anchoredDraggable(drag, Orientation.Horizontal, interactionSource = touch, flingBehavior = AnchoredDraggableDefaults.flingBehavior(drag, animationSpec = tween(200)))
-                .padding(horizontal = 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
+                .padding(horizontal = if (folds) 0.dp else 14.dp).fillMaxWidth().background(colors.bar, Soft).padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite; dismiss { now?.let(app::forgetUndo); true } },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -304,11 +316,14 @@ fun UndoBar(app: App, modifier: Modifier = Modifier) {
             }
         }
     }
+    if (folds) Folding(now != null) { Box(modifier) { bar() } } else Fading(now != null, modifier) { bar() }
 }
 
 @Composable
 private fun App.textOf(m: Message): String = when (m) {
-    is Message.LineGone -> stringResource(Res.string.line_gone, m.name)
+    Message.ProductDeleted -> stringResource(Res.string.review_product_deleted)
+    Message.ChargeDeleted -> stringResource(Res.string.review_charge_deleted)
+    Message.ProductToCharge -> stringResource(Res.string.review_product_to_charge)
     is Message.PersonGone -> outOfTheBill(m.person)
     is Message.Copied -> if (m.from.isMe) stringResource(Res.string.copied_from_you) else stringResource(Res.string.copied_from, nameOf(m.from))
     Message.CopyRemoved -> stringResource(Res.string.copy_removed)
@@ -381,13 +396,15 @@ fun BoxScope.Sheet(title: String, onClose: () -> Unit, ticket: Boolean = true, c
 
 /**
  * A text to write over. If [editing] is given, it takes the place of [text] while it has the cursor, and the first thing that is
- * written takes the place of it all, which is how amounts work.
+ * written takes the place of it all, which is how amounts work. [onLong]: holding it without the cursor; with it, the text is
+ * selected as usual.
  */
 @Composable
 fun Field(
     text: String, onText: (String) -> Unit, style: TextStyle, label: String, modifier: Modifier = Modifier,
     editing: (() -> String)? = null, hint: String = "", hintStyle: TextStyle = style, capital: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     action: ImeAction = ImeAction.Next, onAction: () -> Unit = {}, wanted: Boolean = false, onWanted: () -> Unit = {}, onFocus: (Boolean) -> Unit = {},
+    onLong: (() -> Unit)? = null,
 ) {
     val field = remember { TextFieldState(text) }
     /** Marked, to be replaced by what is written. It is not a selection of the system, whose handles would cover what is below. */
@@ -414,6 +431,10 @@ fun Field(
     }
     val slanted = style.textAlign == TextAlign.End && style.fontFamily == LocalLetters.current.hand
     val mark = LocalTextSelectionColors.current.backgroundColor
+    val held by rememberUpdatedState(onLong)
+    val feel = LocalHapticFeedback.current
+    val laid = remember { arrayOf<(() -> TextLayoutResult?)?>(null) }
+    val fromStart = style.textAlign == TextAlign.Start || style.textAlign == TextAlign.Unspecified
     val look = remember(slanted, mark) {
         OutputTransformation {
             if (length == 0) return@OutputTransformation
@@ -443,13 +464,23 @@ fun Field(
         textStyle = style, lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(if (marked && field.text.isNotEmpty()) Color.Transparent else colors.pen),
         keyboardOptions = KeyboardOptions(capital, keyboardType = if (editing != null) KeyboardType.Decimal else KeyboardType.Text, imeAction = action),
         onKeyboardAction = { onAction() },
-        outputTransformation = look, scrollState = scroll,
+        outputTransformation = look, scrollState = scroll, onTextLayout = { laid[0] = it },
         decorator = { inner ->
             Box(contentAlignment = when (style.textAlign) { TextAlign.End -> Alignment.CenterEnd; TextAlign.Center -> Alignment.Center; else -> Alignment.CenterStart }) {
                 if (field.text.isEmpty() && hint.isNotEmpty()) BasicText(hint, Modifier.clearAndSetSemantics { }, hintStyle, maxLines = 1)
                 inner()
                 // The tap that starts writing an amount does not reach the field: it would put the cursor under the finger, and the amount would not be marked.
-                if (editing != null && !focused) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { requester.requestFocus(FocusDirection.Enter) } })
+                // Neither does holding it when that has its own meaning: the field would select a word. A text gets the cursor under the finger all the same.
+                if ((editing != null || onLong != null) && !focused) Box(Modifier.matchParentSize().pointerInput(onLong != null) {
+                    detectTapGestures(
+                        onLongPress = if (onLong == null) null else { _ -> held?.let { feel.performHapticFeedback(HapticFeedbackType.LongPress); it() } },
+                    ) { at ->
+                        if (requester.requestFocus(FocusDirection.Enter) && editing == null && fromStart) laid[0]?.invoke()?.let { text ->
+                            val place = text.getOffsetForPosition(Offset(at.x, text.size.height / 2f))
+                            field.edit { selection = TextRange(place) }
+                        }
+                    }
+                })
             }
         },
     )

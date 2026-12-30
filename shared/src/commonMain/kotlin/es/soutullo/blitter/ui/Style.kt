@@ -39,6 +39,8 @@ class Colors(
     val editing: Color, val hint: Color,
     val dash: Color, val lightDash: Color, val hairline: Color, val box: Color, val used: Color,
     val bar: Color, val scrim: Color,
+    /** What does not add up: its text and what is behind it. */
+    val warn: Color, val warnBack: Color,
     val dark: Boolean,
 )
 
@@ -48,7 +50,7 @@ val Light = Colors(
     desk = Color(0xFFF2F3F5), ticket = Color.White, sheet = Color.White,
     editing = Color(0xFFF2F5FF), hint = Color(0xFF767676),
     dash = Color(0xFF111111), lightDash = Color(0xFF9B9B9B), hairline = Color(0xFFE9EAEC), box = Color(0xFF9A9A9A), used = Color(0xFFB3B3B3),
-    bar = Color(0xFF1B1B1F), scrim = Color(0x77000000), dark = false,
+    bar = Color(0xFF1B1B1F), scrim = Color(0x77000000), warn = Color(0xFF923600), warnBack = Color(0xFFFFF1DF), dark = false,
 )
 
 val Dark = Colors(
@@ -57,7 +59,7 @@ val Dark = Colors(
     desk = Color(0xFF0E0F11), ticket = Color(0xFF26282D), sheet = Color(0xFF222428),
     editing = Color(0xFF202A42), hint = Color(0xFF92959B),
     dash = Color(0xFF85878D), lightDash = Color(0xFF63666C), hairline = Color(0xFF2E3036), box = Color(0xFF8B8D93), used = Color(0xFF63666C),
-    bar = Color(0xFF3A3D44), scrim = Color(0xAA000000), dark = true,
+    bar = Color(0xFF3A3D44), scrim = Color(0xAA000000), warn = Color(0xFFFFCC90), warnBack = Color(0xFF38291F), dark = true,
 )
 
 /** The three letters: what is printed, what is written by hand and what belongs to the app. */
